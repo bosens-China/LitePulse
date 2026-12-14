@@ -1,0 +1,24 @@
+services:
+  litepulse:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: litepulse
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      LITEPULSE_DB_PATH: /app/data/litepulse.db
+      JWT_SECRET: ${JWT_SECRET:-}
+      LITEPULSE_SALT: ${LITEPULSE_SALT:-}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - ./data:/app/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
