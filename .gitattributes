@@ -14,5 +14,6 @@ Dockerfile text eol=lf
 *.db binary
 *.sqlite binary
 *.png binary
+*.jpg binary
 *.ico binary
 *.woff2 binary
