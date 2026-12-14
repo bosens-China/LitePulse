@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app.ts';
 import { closeDatabase, initDatabase } from './db.ts';
@@ -19,6 +20,7 @@ beforeEach(() => {
 afterEach(() => {
   closeDatabase();
   delete process.env.LITEPULSE_DB_PATH;
+  delete process.env.LITEPULSE_PLUGIN_ARCHIVE_PATH;
   fs.rmSync(tempDir, { recursive: true, force: true });
 });
 
@@ -58,13 +60,26 @@ describe('Hono API integration', () => {
     expect(typeDefsText).toContain('tracker?: LitePulseTracker');
     expect(typeDefsText).toContain('identify(');
 
+    // Missing archive returns 404 with build hint
+    process.env.LITEPULSE_PLUGIN_ARCHIVE_PATH = path.join(tempDir, 'missing.tar.gz');
+    const missingArchiveRes = await app.request('/agentweave-dist.tar.gz');
+    expect(missingArchiveRes.status).toBe(404);
+
+    // Existing archive streams gzip with CORS and download headers
+    const fixtureArchivePath = path.join(tempDir, 'agentweave-dist.tar.gz');
+    fs.writeFileSync(
+      fixtureArchivePath,
+      zlib.gzipSync(Buffer.from('litepulse-plugin-archive-fixture'))
+    );
+    process.env.LITEPULSE_PLUGIN_ARCHIVE_PATH = fixtureArchivePath;
+
     const archiveRes = await app.request('/agentweave-dist.tar.gz');
     expect(archiveRes.status).toBe(200);
     expect(archiveRes.headers.get('access-control-allow-origin')).toBe('*');
     expect(archiveRes.headers.get('content-type')).toMatch(/application\/gzip/);
     expect(archiveRes.headers.get('content-disposition')).toContain('agentweave-dist.tar.gz');
     const archiveBytes = new Uint8Array(await archiveRes.arrayBuffer());
-    expect(archiveBytes.length).toBeGreaterThan(100);
+    expect(archiveBytes.length).toBeGreaterThan(20);
     // Standard gzip magic bytes: 0x1f 0x8b
     expect(archiveBytes[0]).toBe(0x1f);
     expect(archiveBytes[1]).toBe(0x8b);

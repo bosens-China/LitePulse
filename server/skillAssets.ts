@@ -82,12 +82,13 @@ export function renderSkillMarkdown(origin: string): string {
  * Returns null if the archive has not been built yet.
  */
 export function readPluginArchive(): Buffer | null {
+  const archivePath = process.env.LITEPULSE_PLUGIN_ARCHIVE_PATH?.trim() || PLUGIN_ARCHIVE_PATH;
   try {
-    const stat = fs.statSync(PLUGIN_ARCHIVE_PATH);
+    const stat = fs.statSync(archivePath);
     if (!stat.isFile()) {
       return null;
     }
-    return fs.readFileSync(PLUGIN_ARCHIVE_PATH);
+    return fs.readFileSync(archivePath);
   } catch {
     return null;
   }
