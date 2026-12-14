@@ -49,7 +49,7 @@ jobs:
         run: pnpm build
 
       - name: Verify AgentWeave archive
-        run: HOME=/tmp/aw-ci npx @agentweave/install ./dist/agentweave-dist.tar.gz --all --dry-run --json
+        run: HOME=/tmp/aw-ci npx --yes @agentweave/install ./dist/agentweave-dist.tar.gz --target codex,claude,cursor,antigravity,pi --dry-run --json
 
   docker:
     name: Docker Build & Push (linux/amd64)
