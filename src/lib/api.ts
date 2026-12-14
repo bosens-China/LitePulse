@@ -20,14 +20,41 @@ export class ApiError extends Error {
   }
 }
 
-let inMemoryToken: string | null = null;
+const AUTH_TOKEN_STORAGE_KEY = 'litepulse_auth_token';
+
+function readStoredToken(): string | null {
+  try {
+    return typeof window !== 'undefined'
+      ? window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+let inMemoryToken: string | null = readStoredToken();
 
 export function setAuthToken(token: string | null): void {
   inMemoryToken = token;
+  try {
+    if (typeof window !== 'undefined') {
+      if (token) {
+        window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+      } else {
+        window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+      }
+    }
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
 }
 
 export function getAuthToken(): string | null {
   return inMemoryToken;
+}
+
+function getClientTzOffsetMinutes(): number {
+  return -new Date().getTimezoneOffset();
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -52,7 +79,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   if (!res.ok) {
     const message =
-      data && typeof data === 'object' && 'error' in data && typeof (data as { error: unknown }).error === 'string'
+      data &&
+      typeof data === 'object' &&
+      'error' in data &&
+      typeof (data as { error: unknown }).error === 'string'
         ? (data as { error: string }).error
         : `请求失败 (${res.status})`;
     throw new ApiError(message, res.status);
@@ -61,95 +91,128 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return data as T;
 }
 
-export const api = {
-  // Auth
-  getAuthStatus: () => request<AuthStatusResponse>('/api/auth/status'),
-  setupAdmin: (username: string, password: string) =>
-    request<{ token: string; user: AuthUser }>('/api/auth/setup', {
-      method: 'POST',
-      body: JSON.stringify({ username, password }),
-    }),
-  login: (username: string, password: string) =>
-    request<{ token: string; user: AuthUser }>('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ username, password }),
-    }),
-  register: (username: string, password: string) =>
-    request<{ token: string; user: AuthUser }>('/api/auth/register', {
-      method: 'POST',
-      body: JSON.stringify({ username, password }),
-    }),
-  getMe: () => request<{ user: AuthUser }>('/api/auth/me'),
+// Auth
+export const getAuthStatus = (signal?: AbortSignal) =>
+  request<AuthStatusResponse>('/api/auth/status', { signal });
 
-  // Projects
-  listProjects: () => request<{ projects: Project[] }>('/api/projects'),
-  createProject: (name: string, type: ProjectType) =>
-    request<{ project: Project }>('/api/projects', {
-      method: 'POST',
-      body: JSON.stringify({ name, type }),
-    }),
-  updateProject: (
-    id: number,
-    patch: Partial<{ name: string; type: ProjectType; status: ProjectStatus }>
-  ) =>
-    request<{ project: Project }>(`/api/projects/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify(patch),
-    }),
-  resetProjectKey: (id: number) =>
-    request<{ project: Project }>(`/api/projects/${id}/reset-key`, {
-      method: 'POST',
-    }),
-  toggleProjectShare: (id: number, enabled: boolean) =>
-    request<{ project: Project }>(`/api/projects/${id}/share`, {
-      method: 'POST',
-      body: JSON.stringify({ enabled }),
-    }),
-  clearProjectEvents: (id: number) =>
-    request<{ deleted: number }>(`/api/projects/${id}/clear-events`, {
-      method: 'POST',
-    }),
-  deleteProject: (id: number) =>
-    request<{ deleted: boolean }>(`/api/projects/${id}`, {
-      method: 'DELETE',
-    }),
-  getProjectStats: (id: number, range: StatsRange) =>
-    request<ProjectStatsResponse>(`/api/projects/${id}/stats?range=${encodeURIComponent(range)}`),
-  getProjectEventDetails: (id: number, eventName: string) =>
-    request<{ event_name: string; events: EventDetailItem[] }>(
-      `/api/projects/${id}/events/${encodeURIComponent(eventName)}`
-    ),
+export const setupAdmin = (username: string, password: string) =>
+  request<{ token: string; user: AuthUser }>('/api/auth/setup', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  });
 
-  // Public share
-  getPublicShare: (shareToken: string, range: StatsRange) =>
-    request<PublicShareResponse>(
-      `/api/public/share/${encodeURIComponent(shareToken)}?range=${encodeURIComponent(range)}`
-    ),
-  getPublicShareEventDetails: (shareToken: string, eventName: string) =>
-    request<{ event_name: string; events: EventDetailItem[] }>(
-      `/api/public/share/${encodeURIComponent(shareToken)}/events/${encodeURIComponent(eventName)}`
-    ),
+export const login = (username: string, password: string) =>
+  request<{ token: string; user: AuthUser }>('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  });
 
-  // Admin
-  getAdminSettings: () => request<SystemSettingsResponse>('/api/admin/settings'),
-  updateAdminSettings: (allow_registration: boolean) =>
-    request<SystemSettingsResponse>('/api/admin/settings', {
-      method: 'PATCH',
-      body: JSON.stringify({ allow_registration }),
-    }),
-  listUsers: () => request<{ users: AuthUser[] }>('/api/admin/users'),
-  createUser: (username: string, password: string, role: UserRole) =>
-    request<{ user: AuthUser }>('/api/admin/users', {
-      method: 'POST',
-      body: JSON.stringify({ username, password, role }),
-    }),
-  deleteUser: (id: number) =>
-    request<{ deleted: boolean }>(`/api/admin/users/${id}`, {
-      method: 'DELETE',
-    }),
-};
+export const register = (username: string, password: string) =>
+  request<{ token: string; user: AuthUser }>('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  });
 
-export async function sendRawIngest(payload: Record<string, unknown>): Promise<{ status: number; body: unknown }> {
+export const getMe = (signal?: AbortSignal) =>
+  request<{ user: AuthUser }>('/api/auth/me', { signal });
+
+// Projects
+export const listProjects = (signal?: AbortSignal) =>
+  request<{ projects: Project[] }>('/api/projects', { signal });
+
+export const createProject = (name: string, type: ProjectType) =>
+  request<{ project: Project }>('/api/projects', {
+    method: 'POST',
+    body: JSON.stringify({ name, type }),
+  });
+
+export const updateProject = (
+  id: number,
+  patch: Partial<{ name: string; type: ProjectType; status: ProjectStatus }>
+) =>
+  request<{ project: Project }>(`/api/projects/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  });
+
+export const resetProjectKey = (id: number) =>
+  request<{ project: Project }>(`/api/projects/${id}/reset-key`, {
+    method: 'POST',
+  });
+
+export const toggleProjectShare = (id: number, enabled: boolean) =>
+  request<{ project: Project }>(`/api/projects/${id}/share`, {
+    method: 'POST',
+    body: JSON.stringify({ enabled }),
+  });
+
+export const clearProjectEvents = (id: number) =>
+  request<{ deleted: number }>(`/api/projects/${id}/clear-events`, {
+    method: 'POST',
+  });
+
+export const deleteProject = (id: number) =>
+  request<{ deleted: boolean }>(`/api/projects/${id}`, {
+    method: 'DELETE',
+  });
+
+export const getProjectStats = (id: number, range: StatsRange, signal?: AbortSignal) =>
+  request<ProjectStatsResponse>(
+    `/api/projects/${id}/stats?range=${encodeURIComponent(range)}&tz=${getClientTzOffsetMinutes()}`,
+    { signal }
+  );
+
+export const getProjectEventDetails = (id: number, eventName: string, signal?: AbortSignal) =>
+  request<{ event_name: string; events: EventDetailItem[] }>(
+    `/api/projects/${id}/events/${encodeURIComponent(eventName)}`,
+    { signal }
+  );
+
+// Public share
+export const getPublicShare = (shareToken: string, range: StatsRange, signal?: AbortSignal) =>
+  request<PublicShareResponse>(
+    `/api/public/share/${encodeURIComponent(shareToken)}?range=${encodeURIComponent(range)}&tz=${getClientTzOffsetMinutes()}`,
+    { signal }
+  );
+
+export const getPublicShareEventDetails = (
+  shareToken: string,
+  eventName: string,
+  signal?: AbortSignal
+) =>
+  request<{ event_name: string; events: EventDetailItem[] }>(
+    `/api/public/share/${encodeURIComponent(shareToken)}/events/${encodeURIComponent(eventName)}`,
+    { signal }
+  );
+
+// Admin
+export const getAdminSettings = (signal?: AbortSignal) =>
+  request<SystemSettingsResponse>('/api/admin/settings', { signal });
+
+export const updateAdminSettings = (allow_registration: boolean) =>
+  request<SystemSettingsResponse>('/api/admin/settings', {
+    method: 'PATCH',
+    body: JSON.stringify({ allow_registration }),
+  });
+
+export const listUsers = (signal?: AbortSignal) =>
+  request<{ users: AuthUser[] }>('/api/admin/users', { signal });
+
+export const createUser = (username: string, password: string, role: UserRole) =>
+  request<{ user: AuthUser }>('/api/admin/users', {
+    method: 'POST',
+    body: JSON.stringify({ username, password, role }),
+  });
+
+export const deleteUser = (id: number) =>
+  request<{ deleted: boolean }>(`/api/admin/users/${id}`, {
+    method: 'DELETE',
+  });
+
+// Simulator ingest helper
+export async function sendRawIngest(
+  payload: Record<string, unknown>
+): Promise<{ status: number; body: unknown }> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (inMemoryToken) {
     headers['Authorization'] = `Bearer ${inMemoryToken}`;

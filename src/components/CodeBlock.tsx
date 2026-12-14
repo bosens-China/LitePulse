@@ -9,12 +9,7 @@ interface CodeBlockProps {
   className?: string;
 }
 
-export function CodeBlock({
-  code,
-  language,
-  showLineNumbers = false,
-  className,
-}: CodeBlockProps) {
+export function CodeBlock({ code, language, showLineNumbers = false, className }: CodeBlockProps) {
   return (
     <Highlight theme={themes.oneDark} code={code.trim()} language={language}>
       {({ className: highlightClass, style, tokens, getLineProps, getTokenProps }) => (

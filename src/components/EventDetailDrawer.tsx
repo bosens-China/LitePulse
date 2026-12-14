@@ -50,10 +50,7 @@ export function EventDetailDrawer({
             <div className="py-12 text-center text-sm text-muted-foreground">暂无明细记录</div>
           ) : (
             events.map((item) => (
-              <article
-                key={item.id}
-                className="rounded-lg border bg-muted/30 overflow-hidden"
-              >
+              <article key={item.id} className="rounded-lg border bg-muted/30 overflow-hidden">
                 <div className="px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                   <span className="font-mono tabular-nums text-foreground font-medium">
                     {formatDateTime(item.created_at)}

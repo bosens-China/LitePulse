@@ -2,18 +2,12 @@ import React, { useState } from 'react';
 import { Activity, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import type { AuthStatusResponse, AuthUser } from '../../shared/types';
-import { api, ApiError } from '../lib/api';
+import { ApiError, login, register, setupAdmin } from '../lib/api';
 
 interface AuthScreenProps {
   authStatus: AuthStatusResponse;
@@ -22,7 +16,12 @@ interface AuthScreenProps {
   onAuthenticated: (token: string, user: AuthUser) => void;
 }
 
-export function AuthScreen({ authStatus, isDark, onToggleTheme, onAuthenticated }: AuthScreenProps) {
+export function AuthScreen({
+  authStatus,
+  isDark,
+  onToggleTheme,
+  onAuthenticated,
+}: AuthScreenProps) {
   const isSetupMode = !authStatus.initialized;
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
@@ -43,7 +42,10 @@ export function AuthScreen({ authStatus, isDark, onToggleTheme, onAuthenticated 
       return;
     }
 
-    if ((effectiveMode === 'setup' || effectiveMode === 'register') && password !== confirmPassword) {
+    if (
+      (effectiveMode === 'setup' || effectiveMode === 'register') &&
+      password !== confirmPassword
+    ) {
       setError('两次输入的密码不一致');
       return;
     }
@@ -52,11 +54,11 @@ export function AuthScreen({ authStatus, isDark, onToggleTheme, onAuthenticated 
     try {
       let result: { token: string; user: AuthUser };
       if (effectiveMode === 'setup') {
-        result = await api.setupAdmin(trimmedUser, password);
+        result = await setupAdmin(trimmedUser, password);
       } else if (effectiveMode === 'register') {
-        result = await api.register(trimmedUser, password);
+        result = await register(trimmedUser, password);
       } else {
-        result = await api.login(trimmedUser, password);
+        result = await login(trimmedUser, password);
       }
       onAuthenticated(result.token, result.user);
     } catch (err) {

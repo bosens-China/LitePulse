@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import type { Project } from '../../shared/types';
-import { api, ApiError } from '../lib/api';
+import { ApiError, toggleProjectShare } from '../lib/api';
 
 interface ShareModalProps {
   open: boolean;
@@ -23,13 +23,7 @@ interface ShareModalProps {
   onPreviewShare: (shareToken: string) => void;
 }
 
-export function ShareModal({
-  open,
-  project,
-  onClose,
-  onUpdated,
-  onPreviewShare,
-}: ShareModalProps) {
+export function ShareModal({ open, project, onClose, onUpdated, onPreviewShare }: ShareModalProps) {
   const [toggling, setToggling] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +36,7 @@ export function ShareModal({
     setError(null);
     setToggling(true);
     try {
-      const { project: updated } = await api.toggleProjectShare(project.id, nextEnabled);
+      const { project: updated } = await toggleProjectShare(project.id, nextEnabled);
       onUpdated(updated);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '更新分享状态失败');
@@ -88,7 +82,8 @@ export function ShareModal({
                 开启公开数据看板
               </Label>
               <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                访客仅可只读查看统计图表，不会暴露 <code className="font-mono">app_key</code> 或管理权限。
+                访客仅可只读查看统计图表，不会暴露 <code className="font-mono">app_key</code>{' '}
+                或管理权限。
               </p>
             </div>
             <Switch

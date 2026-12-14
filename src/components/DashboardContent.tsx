@@ -1,14 +1,5 @@
 import React, { useState } from 'react';
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  LabelList,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { ChevronRight, Code2, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -37,8 +28,10 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import type { ProjectStatsResponse, RankedItem } from '../../shared/types';
+import type { ProjectStatsResponse } from '../../shared/types';
 import { formatDateTime, formatNumber, platformLabel, rangeLabel } from '../lib/format';
+import { HorizontalBreakdownChart } from './dashboard/HorizontalBreakdownChart';
+import { KpiCardsRow } from './dashboard/KpiCardsRow';
 
 interface DashboardContentProps {
   stats: ProjectStatsResponse | null;
@@ -61,100 +54,6 @@ const trendChartConfig = {
     color: 'var(--chart-2)',
   },
 } satisfies ChartConfig;
-
-const breakdownChartConfig = {
-  count: {
-    label: '触发次数',
-    color: 'var(--chart-1)',
-  },
-  uv: {
-    label: '独立访客 (UV)',
-    color: 'var(--chart-2)',
-  },
-} satisfies ChartConfig;
-
-function HorizontalBreakdownChart({
-  items,
-  emptyText,
-  formatName,
-}: {
-  items: RankedItem[];
-  emptyText: string;
-  formatName?: (name: string) => string;
-}) {
-  if (items.length === 0) {
-    return (
-      <div className="py-12 text-center text-sm text-muted-foreground">{emptyText}</div>
-    );
-  }
-
-  const chartData = items.map((item) => {
-    const fullLabel = formatName ? formatName(item.name) : item.name;
-    const shortLabel = fullLabel.length > 24 ? `${fullLabel.slice(0, 22)}…` : fullLabel;
-    return {
-      label: shortLabel,
-      fullLabel,
-      count: item.count,
-      uv: item.uv,
-      summary: `${formatNumber(item.count)} (${formatNumber(item.uv)} UV)`,
-    };
-  });
-
-  const chartHeight = Math.max(180, chartData.length * 40 + 16);
-
-  return (
-    <ChartContainer
-      config={breakdownChartConfig}
-      className="w-full aspect-auto"
-      style={{ height: `${chartHeight}px` }}
-    >
-      <BarChart
-        accessibilityLayer
-        data={chartData}
-        layout="vertical"
-        margin={{ top: 4, right: 92, left: 4, bottom: 4 }}
-        barCategoryGap={8}
-      >
-        <CartesianGrid horizontal={false} strokeDasharray="3 3" />
-        <XAxis type="number" hide allowDecimals={false} />
-        <YAxis
-          type="category"
-          dataKey="label"
-          width={150}
-          tickLine={false}
-          axisLine={false}
-          tick={{ fontSize: 12, fontFamily: 'var(--font-mono)' }}
-        />
-        <ChartTooltip
-          cursor={{ fill: 'var(--muted)', opacity: 0.45 }}
-          content={
-            <ChartTooltipContent
-              labelFormatter={(_value, payload) => {
-                const first = payload?.[0]?.payload as { fullLabel?: string } | undefined;
-                return first?.fullLabel ?? '';
-              }}
-            />
-          }
-        />
-        <Bar
-          dataKey="count"
-          fill="var(--color-count)"
-          fillOpacity={0.85}
-          radius={[0, 4, 4, 0]}
-          barSize={22}
-          isAnimationActive={false}
-        >
-          <LabelList
-            dataKey="summary"
-            position="right"
-            offset={8}
-            className="fill-foreground font-mono text-[11px] tabular-nums"
-          />
-        </Bar>
-      </BarChart>
-    </ChartContainer>
-  );
-}
 
 export function DashboardContent({
   stats,
@@ -219,7 +118,8 @@ export function DashboardContent({
             <div>
               <h2 className="text-sm font-semibold text-foreground">等待接收第一条上报事件</h2>
               <p className="text-xs text-muted-foreground mt-1">
-                复制一段代码接入你的博客、SaaS 或桌面应用，或直接在「接入指南与调试」中发送模拟测试数据。
+                复制一段代码接入你的博客、SaaS
+                或桌面应用，或直接在「接入指南与调试」中发送模拟测试数据。
               </p>
             </div>
             <Button onClick={onOpenIntegration} size="lg" className="cursor-pointer shrink-0">
@@ -230,70 +130,8 @@ export function DashboardContent({
         </Card>
       )}
 
-      {/* Row 1: 4 Core KPI Cards */}
-      <section aria-label="核心指标" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <Card>
-          <CardHeader className="pb-0">
-            <CardDescription className="text-xs font-medium">
-              真实访客 / 活跃设备 (UV)
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-semibold font-mono tabular-nums tracking-tight text-foreground">
-              {formatNumber(stats.summary.uv)}
-            </div>
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              {rangeLabel(stats.range)} · 免 Cookie 去重统计
-            </p>
-          </CardContent>
-        </Card>
+      <KpiCardsRow summary={stats.summary} range={stats.range} />
 
-        <Card>
-          <CardHeader className="pb-0">
-            <CardDescription className="text-xs font-medium">
-              总浏览 / 触发次数 (PV)
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-semibold font-mono tabular-nums tracking-tight text-foreground">
-              {formatNumber(stats.summary.pv)}
-            </div>
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              {rangeLabel(stats.range)} · 含页面浏览与事件上报
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-0">
-            <CardDescription className="text-xs font-medium">自定义业务事件数</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-semibold font-mono tabular-nums tracking-tight text-foreground">
-              {formatNumber(stats.summary.customEvents)}
-            </div>
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              非 $ 系统前缀的业务埋点总计
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-0">
-            <CardDescription className="text-xs font-medium">已绑定登录用户数</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-semibold font-mono tabular-nums tracking-tight text-foreground">
-              {formatNumber(stats.summary.identifiedUsers)}
-            </div>
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              通过 identify() 关联的独立 user_id
-            </p>
-          </CardContent>
-        </Card>
-      </section>
-
-      {/* Row 2: Wide UV & PV Area Trend Chart (shadcn ChartContainer + Recharts) */}
       <section aria-label="趋势图表">
         <Card>
           <CardHeader>
@@ -361,16 +199,12 @@ export function DashboardContent({
         </Card>
       </section>
 
-      {/* Row 3: Two-Column Breakdown Grid (shadcn ChartContainer BarChart + Tabs) */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>
           <CardHeader className="border-b">
             <CardTitle className="text-sm font-semibold">内容与来源</CardTitle>
             <CardAction>
-              <Tabs
-                value={trafficTab}
-                onValueChange={(v) => setTrafficTab(v as TrafficTab)}
-              >
+              <Tabs value={trafficTab} onValueChange={(v) => setTrafficTab(v as TrafficTab)}>
                 <TabsList aria-label="内容与来源维度切换">
                   <TabsTrigger value="pages" className="text-xs px-2.5 cursor-pointer">
                     热门页面
@@ -429,7 +263,6 @@ export function DashboardContent({
         </Card>
       </section>
 
-      {/* Row 4: Custom Events Table (shadcn Table) */}
       <section aria-label="自定义业务事件排行榜">
         <Card>
           <CardHeader className="border-b">
@@ -446,9 +279,13 @@ export function DashboardContent({
           <CardContent className="px-0 pb-0">
             {stats.customEvents.length === 0 ? (
               <div className="px-5 py-12 text-center">
-                <Sparkles className="w-5 h-5 text-muted-foreground/40 mx-auto mb-2" aria-hidden="true" />
+                <Sparkles
+                  className="w-5 h-5 text-muted-foreground/40 mx-auto mb-2"
+                  aria-hidden="true"
+                />
                 <p className="text-sm text-muted-foreground">
-                  当前时间范围内暂无自定义业务事件（例如 ai_chat、subscribe、generate_weekly_report）
+                  当前时间范围内暂无自定义业务事件（例如
+                  ai_chat、subscribe、generate_weekly_report）
                 </p>
               </div>
             ) : (

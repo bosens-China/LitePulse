@@ -1,4 +1,4 @@
-import type { ProjectType, StatsRange } from '../../shared/types';
+import type { Project, ProjectType, StatsRange } from '../../shared/types';
 
 export function formatNumber(value: number): string {
   return new Intl.NumberFormat('zh-CN').format(value);
@@ -138,4 +138,156 @@ fetch('${cleanOrigin}/api/v1/ingest', {
 }).catch(() => { /* 静默忽略网络错误，绝不阻塞主程序 */ });`;
 
   return { blogScript, declarativeTrack, saasJs, desktopHttp };
+}
+
+export interface AgentIntegrationSnippets {
+  installCommand: string;
+  projectPrompt: string;
+  skillDocUrl: string;
+  typesUrl: string;
+}
+
+export function buildAgentIntegrationSnippets(
+  origin: string,
+  project: Pick<Project, 'name' | 'type' | 'app_key'>
+): AgentIntegrationSnippets {
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  const skillDocUrl = `${cleanOrigin}/skill.md`;
+  const typesUrl = `${cleanOrigin}/t.d.ts`;
+  const installCommand = `npx @agentweave/install ${cleanOrigin}/agentweave-dist.tar.gz --all -y`;
+  const typeLabel = projectTypeLabel(project.type);
+  const typeDesc = projectTypeDescription(project.type);
+
+  const projectPrompt = [
+    '请使用 litepulse skill 为当前项目接入 LitePulse 数据埋点（零 npm SDK 依赖，无需安装统计包）：',
+    `- 服务地址：${cleanOrigin}`,
+    `- 项目名称：${project.name}`,
+    `- 场景类型：${typeLabel}（${typeDesc}）`,
+    `- app_key：${project.app_key}`,
+    `- 备用接入文档：${skillDocUrl}`,
+    `- TypeScript 类型：${typesUrl}`,
+  ].join('\n');
+
+  return { installCommand, projectPrompt, skillDocUrl, typesUrl };
+}
+
+export type SimulationScenario = 'blog' | 'saas' | 'desktop';
+
+export function buildSimulationPayload(
+  scenario: SimulationScenario,
+  appKey: string,
+  now = Date.now(),
+  randSuffix = Math.floor(Math.random() * 900 + 100)
+): { label: string; payload: Record<string, unknown> } {
+  if (scenario === 'blog') {
+    const paths = ['/posts/self-hosted-analytics', '/posts/sqlite-wal-tips', '/about', '/'];
+    const referers = [
+      'https://github.com/trending',
+      'https://x.com/indiehackers',
+      'https://news.ycombinator.com/',
+    ];
+    const chosenPath = paths[randSuffix % paths.length];
+    const chosenRef = referers[randSuffix % referers.length];
+    return {
+      label: '模拟博客访客阅读文章',
+      payload: {
+        app_key: appKey,
+        events: [
+          {
+            event: '$pageview',
+            client_id: `blog_reader_${randSuffix}`,
+            platform: 'web',
+            os: 'macOS',
+            browser: 'Safari',
+            url: chosenPath,
+            referer: chosenRef,
+            created_at: now - 15000,
+          },
+          {
+            event: 'article_share',
+            client_id: `blog_reader_${randSuffix}`,
+            platform: 'web',
+            os: 'macOS',
+            browser: 'Safari',
+            url: chosenPath,
+            referer: chosenRef,
+            props: { channel: 'x.com', article_slug: chosenPath, reading_time_sec: 142 },
+            created_at: now,
+          },
+        ],
+      },
+    };
+  }
+
+  if (scenario === 'saas') {
+    const userId = `learner_${(randSuffix % 18) + 1}`;
+    const tokens = 680 + (randSuffix % 900);
+    return {
+      label: '模拟英语 SaaS 用户调用 ai_chat',
+      payload: {
+        app_key: appKey,
+        events: [
+          {
+            event: '$pageview',
+            client_id: `saas_sess_${randSuffix}`,
+            user_id: userId,
+            platform: 'web',
+            os: 'Windows',
+            browser: 'Chrome',
+            url: '/app/speaking-coach',
+            referer: 'https://producthunt.com/posts/english-ai',
+            created_at: now - 8000,
+          },
+          {
+            event: 'ai_chat',
+            client_id: `saas_sess_${randSuffix}`,
+            user_id: userId,
+            platform: 'web',
+            os: 'Windows',
+            browser: 'Chrome',
+            url: '/app/speaking-coach',
+            props: {
+              plan: 'pro',
+              model: 'english-tutor-v2',
+              tokens_used: tokens,
+              scenario: 'ielts_part2',
+            },
+            latency_ms: 420,
+            created_at: now,
+          },
+        ],
+      },
+    };
+  }
+
+  const deviceId = `mac_device_${(randSuffix % 12) + 1}`;
+  return {
+    label: '模拟 macOS 桌面应用 v1.2.0 启动并生成周报',
+    payload: {
+      app_key: appKey,
+      platform: 'desktop',
+      app_version: '1.2.0',
+      os: 'macOS',
+      browser: 'App',
+      events: [
+        {
+          event: '$app_start',
+          client_id: deviceId,
+          props: { arch: 'arm64', os_version: '15.2', launch_ms: 310 },
+          created_at: now - 5000,
+        },
+        {
+          event: 'generate_weekly_report',
+          client_id: deviceId,
+          props: {
+            commits_scanned: 34,
+            export_format: 'markdown',
+            duration_ms: 1280,
+            repo_count: 3,
+          },
+          created_at: now,
+        },
+      ],
+    },
+  };
 }

@@ -13,7 +13,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { Project, ProjectType } from '../../shared/types';
-import { api, ApiError } from '../lib/api';
+import { ApiError, createProject } from '../lib/api';
 import { projectTypeDescription, projectTypeLabel } from '../lib/format';
 
 interface CreateProjectModalProps {
@@ -45,7 +45,7 @@ export function CreateProjectModal({ open, onClose, onCreated }: CreateProjectMo
 
     setSubmitting(true);
     try {
-      const { project } = await api.createProject(trimmed, type);
+      const { project } = await createProject(trimmed, type);
       setName('');
       setType('web');
       onCreated(project);

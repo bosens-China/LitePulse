@@ -20,7 +20,13 @@ import {
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import type { Project, ProjectType } from '../../shared/types';
-import { api, ApiError } from '../lib/api';
+import {
+  ApiError,
+  clearProjectEvents,
+  deleteProject,
+  resetProjectKey,
+  updateProject,
+} from '../lib/api';
 
 interface ProjectSettingsModalProps {
   open: boolean;
@@ -49,17 +55,22 @@ export function ProjectSettingsModal({
   const [type, setType] = useState<ProjectType>(project.type);
   const [saving, setSaving] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
-  const [confirmAction, setConfirmAction] = useState<'reset-key' | 'clear-events' | 'delete' | null>(null);
+  const [confirmAction, setConfirmAction] = useState<
+    'reset-key' | 'clear-events' | 'delete' | null
+  >(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     setName(project.name);
     setType(project.type);
+  }, [project.id, project.name, project.type]);
+
+  useEffect(() => {
     setConfirmAction(null);
     setError(null);
     setFeedback(null);
-  }, [project.id, project.name, project.type, open]);
+  }, [project.id, open]);
 
   async function handleSaveBasic(e: React.FormEvent) {
     e.preventDefault();
@@ -67,7 +78,7 @@ export function ProjectSettingsModal({
     setFeedback(null);
     setSaving(true);
     try {
-      const { project: updated } = await api.updateProject(project.id, {
+      const { project: updated } = await updateProject(project.id, {
         name: name.trim(),
         type,
       });
@@ -86,7 +97,7 @@ export function ProjectSettingsModal({
     setBusyAction('status');
     try {
       const nextStatus = project.status === 'active' ? 'suspended' : 'active';
-      const { project: updated } = await api.updateProject(project.id, { status: nextStatus });
+      const { project: updated } = await updateProject(project.id, { status: nextStatus });
       onUpdated(updated);
       setFeedback(
         nextStatus === 'suspended'
@@ -105,7 +116,7 @@ export function ProjectSettingsModal({
     setFeedback(null);
     setBusyAction('reset-key');
     try {
-      const { project: updated } = await api.resetProjectKey(project.id);
+      const { project: updated } = await resetProjectKey(project.id);
       onUpdated(updated);
       setConfirmAction(null);
       setFeedback(`已生成新 app_key：${updated.app_key}（历史统计数据已完整保留）`);
@@ -121,7 +132,7 @@ export function ProjectSettingsModal({
     setFeedback(null);
     setBusyAction('clear-events');
     try {
-      const { deleted } = await api.clearProjectEvents(project.id);
+      const { deleted } = await clearProjectEvents(project.id);
       onClearedEvents();
       setConfirmAction(null);
       setFeedback(`已清空 ${deleted} 条统计事件记录`);
@@ -136,7 +147,7 @@ export function ProjectSettingsModal({
     setError(null);
     setBusyAction('delete');
     try {
-      await api.deleteProject(project.id);
+      await deleteProject(project.id);
       onDeleted(project.id);
       onClose();
     } catch (err) {
@@ -150,9 +161,7 @@ export function ProjectSettingsModal({
       <DialogContent className="sm:max-w-xl max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden">
         <DialogHeader className="px-6 py-4 border-b shrink-0">
           <DialogTitle>项目设置</DialogTitle>
-          <DialogDescription>
-            管理项目基础配置、410 远程熔断开关与外部上报密钥。
-          </DialogDescription>
+          <DialogDescription>管理项目基础配置、410 远程熔断开关与外部上报密钥。</DialogDescription>
         </DialogHeader>
 
         <div className="p-6 overflow-y-auto space-y-6">
@@ -188,10 +197,7 @@ export function ProjectSettingsModal({
                 <Label htmlFor="settings-project-type" className="text-xs text-muted-foreground">
                   场景类型
                 </Label>
-                <Select
-                  value={type}
-                  onValueChange={(val) => val && setType(val as ProjectType)}
-                >
+                <Select value={type} onValueChange={(val) => val && setType(val as ProjectType)}>
                   <SelectTrigger id="settings-project-type" className="w-full h-9">
                     <SelectValue>{TYPE_LABELS[type]}</SelectValue>
                   </SelectTrigger>
@@ -229,7 +235,8 @@ export function ProjectSettingsModal({
                 >
                   {project.status === 'active' ? ' 正常接收中' : ' 已暂停（熔断中）'}
                 </strong>
-                。暂停后采集网关将返回 <code className="font-mono">410 Gone</code>，指示前端脚本和桌面端停止继续发送请求。
+                。暂停后采集网关将返回 <code className="font-mono">410 Gone</code>
+                ，指示前端脚本和桌面端停止继续发送请求。
               </p>
             </div>
             <Button
@@ -264,7 +271,8 @@ export function ProjectSettingsModal({
               <div>
                 <h3 className="text-sm font-semibold text-foreground">重置上报 Key (app_key)</h3>
                 <p className="text-xs text-muted-foreground mt-1">
-                  当前 Key：<code className="font-mono text-foreground">{project.app_key}</code>。重置仅替换外部标识，历史事件通过内部 ID 关联不会丢失。
+                  当前 Key：<code className="font-mono text-foreground">{project.app_key}</code>
+                  。重置仅替换外部标识，历史事件通过内部 ID 关联不会丢失。
                 </p>
               </div>
               {confirmAction !== 'reset-key' && (
@@ -282,7 +290,9 @@ export function ProjectSettingsModal({
               <div className="p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-start gap-2 text-xs text-amber-800 dark:text-amber-200">
                   <AlertTriangle className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>确认重置？旧 app_key 将立即失效，需同步更新客户端埋点配置，历史数据保持不变。</span>
+                  <span>
+                    确认重置？旧 app_key 将立即失效，需同步更新客户端埋点配置，历史数据保持不变。
+                  </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <Button

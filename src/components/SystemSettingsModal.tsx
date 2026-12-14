@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Trash2, UserPlus } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -29,7 +30,14 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import type { AuthUser, UserRole } from '../../shared/types';
-import { api, ApiError } from '../lib/api';
+import {
+  ApiError,
+  createUser,
+  deleteUser,
+  getAdminSettings,
+  listUsers,
+  updateAdminSettings,
+} from '../lib/api';
 import { formatDateTime } from '../lib/format';
 
 interface SystemSettingsModalProps {
@@ -44,6 +52,7 @@ const ROLE_LABELS: Record<UserRole, string> = {
 };
 
 export function SystemSettingsModal({ open, currentUser, onClose }: SystemSettingsModalProps) {
+  const queryClient = useQueryClient();
   const [allowRegistration, setAllowRegistration] = useState(false);
   const [users, setUsers] = useState<AuthUser[]>([]);
   const [loading, setLoading] = useState(false);
@@ -52,32 +61,35 @@ export function SystemSettingsModal({ open, currentUser, onClose }: SystemSettin
   const [newPassword, setNewPassword] = useState('');
   const [newRole, setNewRole] = useState<UserRole>('member');
   const [creatingUser, setCreatingUser] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [deletingUserId, setDeletingUserId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    let active = true;
+    const controller = new AbortController();
     setLoading(true);
+    setConfirmDeleteId(null);
     setError(null);
     setFeedback(null);
 
-    Promise.all([api.getAdminSettings(), api.listUsers()])
+    Promise.all([getAdminSettings(controller.signal), listUsers(controller.signal)])
       .then(([settings, usersRes]) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setAllowRegistration(settings.allow_registration);
         setUsers(usersRes.users);
       })
       .catch((err) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(err instanceof ApiError ? err.message : '加载系统配置失败');
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
 
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [open]);
 
@@ -86,7 +98,7 @@ export function SystemSettingsModal({ open, currentUser, onClose }: SystemSettin
     setError(null);
     setFeedback(null);
     try {
-      const res = await api.updateAdminSettings(nextValue);
+      const res = await updateAdminSettings(nextValue);
       setAllowRegistration(res.allow_registration);
       setFeedback(res.allow_registration ? '已开启公开注册' : '已关闭公开注册');
     } catch (err) {
@@ -102,7 +114,7 @@ export function SystemSettingsModal({ open, currentUser, onClose }: SystemSettin
     setFeedback(null);
     setCreatingUser(true);
     try {
-      const { user } = await api.createUser(newUsername.trim(), newPassword, newRole);
+      const { user } = await createUser(newUsername.trim(), newPassword, newRole);
       setUsers((prev) => [...prev, user]);
       setNewUsername('');
       setNewPassword('');
@@ -118,12 +130,17 @@ export function SystemSettingsModal({ open, currentUser, onClose }: SystemSettin
   async function handleDeleteUser(user: AuthUser) {
     setError(null);
     setFeedback(null);
+    setDeletingUserId(user.id);
     try {
-      await api.deleteUser(user.id);
+      await deleteUser(user.id);
       setUsers((prev) => prev.filter((item) => item.id !== user.id));
-      setFeedback(`已移除账号 ${user.username}`);
+      setConfirmDeleteId(null);
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+      setFeedback(`已移除账号 ${user.username} 及其名下项目`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '删除账号失败');
+    } finally {
+      setDeletingUserId(null);
     }
   }
 
@@ -209,10 +226,7 @@ export function SystemSettingsModal({ open, currentUser, onClose }: SystemSettin
                 <Label htmlFor="member-role" className="sr-only">
                   角色
                 </Label>
-                <Select
-                  value={newRole}
-                  onValueChange={(val) => val && setNewRole(val as UserRole)}
-                >
+                <Select value={newRole} onValueChange={(val) => val && setNewRole(val as UserRole)}>
                   <SelectTrigger id="member-role" className="w-full h-9">
                     <SelectValue>{ROLE_LABELS[newRole]}</SelectValue>
                   </SelectTrigger>
@@ -273,15 +287,41 @@ export function SystemSettingsModal({ open, currentUser, onClose }: SystemSettin
                         </TableCell>
                         <TableCell className="text-right">
                           {user.id !== currentUser.id ? (
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              onClick={() => handleDeleteUser(user)}
-                              aria-label={`删除账号 ${user.username}`}
-                              className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
-                            >
-                              <Trash2 />
-                            </Button>
+                            confirmDeleteId === user.id ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <span className="text-[11px] text-destructive hidden sm:inline">
+                                  将连带删其项目
+                                </span>
+                                <Button
+                                  variant="outline"
+                                  size="xs"
+                                  disabled={deletingUserId === user.id}
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="cursor-pointer"
+                                >
+                                  取消
+                                </Button>
+                                <Button
+                                  variant="destructive"
+                                  size="xs"
+                                  disabled={deletingUserId === user.id}
+                                  onClick={() => handleDeleteUser(user)}
+                                  className="cursor-pointer"
+                                >
+                                  {deletingUserId === user.id ? '删除中...' : '确认删除'}
+                                </Button>
+                              </div>
+                            ) : (
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                onClick={() => setConfirmDeleteId(user.id)}
+                                aria-label={`删除账号 ${user.username}`}
+                                className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                              >
+                                <Trash2 />
+                              </Button>
+                            )
                           ) : (
                             <span className="text-xs text-muted-foreground">—</span>
                           )}

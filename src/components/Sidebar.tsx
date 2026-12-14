@@ -96,7 +96,9 @@ export function Sidebar({
                       {project.status === 'suspended' && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="text-amber-600 dark:text-amber-400 font-medium">已暂停</span>
+                          <span className="text-amber-600 dark:text-amber-400 font-medium">
+                            已暂停
+                          </span>
                         </>
                       )}
                       {project.share_token && (

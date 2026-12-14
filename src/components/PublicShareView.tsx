@@ -1,16 +1,19 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Activity, ArrowLeft, Moon, RefreshCw, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import type { EventDetailItem, PublicShareResponse, StatsRange } from '../../shared/types';
-import { api, ApiError } from '../lib/api';
+import type { StatsRange } from '../../shared/types';
+import { ApiError, getPublicShare, getPublicShareEventDetails } from '../lib/api';
 import { projectTypeLabel } from '../lib/format';
 import { DashboardContent } from './DashboardContent';
 import { EventDetailDrawer } from './EventDetailDrawer';
 
 interface PublicShareViewProps {
   shareToken: string;
+  range: StatsRange;
+  onRangeChange: (nextRange: StatsRange) => void;
   isDark: boolean;
   onToggleTheme: () => void;
   onBackToConsole: () => void;
@@ -24,52 +27,38 @@ const RANGES: { value: StatsRange; label: string }[] = [
 
 export function PublicShareView({
   shareToken,
+  range,
+  onRangeChange,
   isDark,
   onToggleTheme,
   onBackToConsole,
 }: PublicShareViewProps) {
-  const [range, setRange] = useState<StatsRange>('7d');
-  const [data, setData] = useState<PublicShareResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
   const [selectedEventName, setSelectedEventName] = useState<string | null>(null);
-  const [eventDetails, setEventDetails] = useState<EventDetailItem[]>([]);
-  const [eventLoading, setEventLoading] = useState(false);
-  const [eventError, setEventError] = useState<string | null>(null);
 
-  const loadShare = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await api.getPublicShare(shareToken, range);
-      setData(res);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : '公开报表加载失败');
-      setData(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [shareToken, range]);
+  const shareQuery = useQuery({
+    queryKey: ['public-share', shareToken, range],
+    queryFn: ({ signal }) => getPublicShare(shareToken, range, signal),
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
 
-  useEffect(() => {
-    loadShare();
-  }, [loadShare]);
+  const eventDetailsQuery = useQuery({
+    queryKey: ['public-share-events', shareToken, selectedEventName],
+    queryFn: ({ signal }) => getPublicShareEventDetails(shareToken, selectedEventName!, signal),
+    enabled: Boolean(selectedEventName),
+  });
 
-  async function handleSelectCustomEvent(eventName: string) {
-    setSelectedEventName(eventName);
-    setEventLoading(true);
-    setEventError(null);
-    try {
-      const res = await api.getPublicShareEventDetails(shareToken, eventName);
-      setEventDetails(res.events);
-    } catch (err) {
-      setEventError(err instanceof ApiError ? err.message : '读取明细失败');
-      setEventDetails([]);
-    } finally {
-      setEventLoading(false);
-    }
-  }
+  const data = shareQuery.data ?? null;
+  const error = shareQuery.error
+    ? shareQuery.error instanceof ApiError
+      ? shareQuery.error.message
+      : '公开报表加载失败'
+    : null;
+  const eventError = eventDetailsQuery.error
+    ? eventDetailsQuery.error instanceof ApiError
+      ? eventDetailsQuery.error.message
+      : '读取明细失败'
+    : null;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -133,7 +122,7 @@ export function PublicShareView({
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <Tabs value={range} onValueChange={(v) => setRange(v as StatsRange)}>
+                <Tabs value={range} onValueChange={(v) => onRangeChange(v as StatsRange)}>
                   <TabsList aria-label="时间范围切换">
                     {RANGES.map((item) => (
                       <TabsTrigger
@@ -149,20 +138,20 @@ export function PublicShareView({
                 <Button
                   variant="outline"
                   size="icon"
-                  onClick={loadShare}
+                  onClick={() => shareQuery.refetch()}
                   aria-label="刷新数据"
                   className="cursor-pointer"
                 >
-                  <RefreshCw className={loading ? 'animate-spin' : ''} />
+                  <RefreshCw className={shareQuery.isFetching ? 'animate-spin' : ''} />
                 </Button>
               </div>
             </div>
 
             <DashboardContent
               stats={data?.stats ?? null}
-              loading={loading}
+              loading={shareQuery.isPending}
               readOnly
-              onSelectCustomEvent={handleSelectCustomEvent}
+              onSelectCustomEvent={(eventName) => setSelectedEventName(eventName)}
             />
           </>
         )}
@@ -170,8 +159,8 @@ export function PublicShareView({
 
       <EventDetailDrawer
         eventName={selectedEventName}
-        events={eventDetails}
-        loading={eventLoading}
+        events={eventDetailsQuery.data?.events ?? []}
+        loading={eventDetailsQuery.isPending}
         error={eventError}
         onClose={() => setSelectedEventName(null)}
       />
