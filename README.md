@@ -1,64 +1,86 @@
-<p align="center">
-  <img src="./docs/assets/poster.jpg" alt="LitePulse — 轻量级全场景自托管统计系统" width="100%" />
-</p>
-
-# LitePulse
+<h1 align="center">
+  <img src="./docs/assets/litepulse-hero.jpg" alt="LitePulse 轻量级自托管统计工具" width="100%" />
+</h1>
 
 [![CI](https://github.com/bosens-China/LitePulse/actions/workflows/ci.yml/badge.svg)](https://github.com/bosens-China/LitePulse/actions/workflows/ci.yml)
-[![Docker](https://img.shields.io/badge/Docker-boses%2Flitepulse-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/boses/litepulse)
+[![Docker Hub](https://img.shields.io/badge/Docker-boses%2Flitepulse-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/boses/litepulse)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 
-面向开源作者与独立开发者的轻量级全场景自托管统计系统，一套单端口服务同时覆盖个人博客（Web）、付费应用（SaaS）与桌面软件 / CLI 工具。
+**LitePulse** 让你在自己的服务器上统计博客访问量、SaaS 功能使用次数和桌面应用的版本分布。一个实例可以管理多个项目，数据保存在本地 SQLite 数据库里。
 
-## 为什么做这个项目
+## 如何接入
 
-独立开发者往往同时维护个人博客、Web SaaS 和桌面客户端。传统统计工具要么只覆盖网页，要么依赖第三方云服务与重型数据库，维护一套数据后台的成本往往高于产品本身。
+网页、桌面应用和命令行工具（CLI）都能接入同一个实例，无需安装客户端 SDK。
 
-LitePulse 把整条统计链路收进单一进程（Hono + SQLite WAL + React），同时刻意**不发布客户端 npm SDK**：
-
-```text
-Web / SaaS（/t.js + data-track） ──┐
-                                   ├──▶ LitePulse（单端口 3000 · SQLite WAL）──▶ 控制台 & 公开只读看板
-Desktop / CLI（原生 HTTP POST）  ──┘         ├── /skill.md & /t.d.ts
-                                             └── /agentweave-dist.tar.gz（同版本 AI Skill）
-```
-
-网页端直接引入服务端托管的 `/t.js`，避免业务仓库增加 `node_modules` 体积与构建解析成本，服务端升级后采集脚本即时生效。桌面端与 CLI 则通过原生 HTTP POST 上报 JSON，不绑定任何编程语言。
-
-## 核心能力
-
-- **全场景统一采集**：网页端一行 `<script>` 自动记录 PV 与 SPA / Hash 路由，支持 HTML `data-track` 声明式点击埋点、`window.tracker` 编程 API 与 `/t.d.ts` 类型声明；桌面端与 CLI 直接上报单条或批量事件。
-- **隐私友好与宽进严出**：无需写入 Cookie，服务端按日哈希计算独立访客（UV）并过滤常见 Web 爬虫；未识别的顶层字段自动归入 `props` JSON，便于多版本平滑兼容。
-- **同版本 AI Agent Skill 分发**：通过 AgentWeave 从单一源文件打包并由当前实例托管，避免“文档超前于已部署版本”的错位。
-- **独立运维安全边界**：首个注册用户自动成为管理员并关闭公开注册；支持重置 `app_key` 而不丢历史数据、开启 `410 Gone` 远程熔断，以及生成自动脱敏 `user_id` 的公开只读看板。
-- **开箱可测**：后台内置 4 类接入片段、AI Agent 接入引导与一键模拟上报测试台，后端自带 `/api/docs` 接口文档。
+| 场景 | 接入方式 | 可以统计什么 |
+| --- | --- | --- |
+| 博客和静态网站 | 在 `<head>` 中引入 `/t.js` | 文章浏览量、每日访客数、访问来源 |
+| SaaS 和单页应用 | 给按钮加上 `data-track` 属性，或调用 `window.tracker?.track('upgrade_clicked')` | 升级按钮点击次数、功能使用次数 |
+| 桌面应用和 CLI | 调用 `POST /api/v1/ingest` 上报单条或批量 JSON 事件 | 应用启动次数、版本分布、命令执行次数 |
 
 ## 快速上手
 
-### 1. 部署实例
+### 1. 启动 LitePulse
 
-使用预构建的 `linux/amd64` 镜像配合 [docker-compose.example.yml](./docker-compose.example.yml) 启动（默认适配 Caddy + `web_network` 反代），或在仓库目录直接本地编排：
-
-```bash
-docker compose up -d
-```
-
-服务默认监听 `3000` 端口，SQLite 数据持久化在容器 `/app/data/litepulse.db`。首次访问首页按提示创建超级管理员即可开始使用；所有环境变量均自带安全默认值（仅反代场景需开启 `TRUST_PROXY=true`，详见 [.env.example](./.env.example)）。
-
-### 2. 用 AI Agent 一键接入业务项目（推荐）
-
-从你部署的实例直接安装当前版本的全局 Skill，一次写入 Codex、Claude Code、Cursor、Antigravity 和 Pi：
+在本机运行 [Docker Hub 镜像](https://hub.docker.com/r/boses/litepulse)（`linux/amd64`），无需下载源码。
 
 ```bash
-npx @agentweave/install https://<你的域名>/agentweave-dist.tar.gz --all -y
+docker run -d --name litepulse \
+  --platform linux/amd64 \
+  -p 127.0.0.1:3000:3000 \
+  -v litepulse_data:/app/data \
+  boses/litepulse:latest
 ```
 
-全局 Skill 不含任何项目的 `app_key`。需要为某个项目埋点时，在控制台打开对应项目的“接入指南与调试”→“AI Agent (Skill)”标签，复制带 `app_key` 的一句话指令发给 AI 即可。
+打开 [本地控制台](http://127.0.0.1:3000)，按提示创建管理员账号。首次注册完成后，系统会关闭公开注册。数据库保存在 `litepulse_data` 卷中，删除容器后仍可保留数据。
 
-未安装 AgentWeave 时，也可直接让 AI 读取服务端实时生成的 `https://<你的域名>/skill.md`（自动填入当前实例地址与版本，不含 `app_key`），并按需拉取 `https://<你的域名>/t.d.ts`。
+### 2. 在看板上查看测试数据
+
+创建一个测试项目，打开“接入指南与调试”，点击“模拟博客访客阅读”。看到“已入库”提示后，回到看板查看浏览和分享事件。模拟数据会写入当前项目，建议和正式数据分开。
+
+### 3. 接入自己的网站
+
+在控制台创建正式项目，从“接入指南与调试”复制脚本，放进网页的 `<head>` 中。下面的示例需要替换为你的实例地址和项目的 `app_key`。
+
+```html
+<script defer src="https://stats.example.com/t.js" data-key="YOUR_APP_KEY"></script>
+```
+
+脚本会自动记录页面浏览和单页应用的路由切换。使用 Hash 路由时，在 `<script>` 上加上 `data-hash="true"`。要统计下载按钮的点击次数，给按钮加一个属性即可。
+
+```html
+<button data-track="download_clicked">下载</button>
+```
+
+上面的 Docker 命令只允许本机访问。接入线上网站前，请先为 LitePulse 配置访客能访问的 HTTPS 地址。
+
+## 其他部署方式
+
+- **从源码构建**时，在仓库根目录运行 `docker compose up -d --build`。[默认配置](./docker-compose.yml)将数据保存在仓库的 `./data` 目录。
+- **通过 Caddy 部署**时，请先确认 Caddy 支持读取 Docker 标签，并已接入外部网络 `web_network`。设置环境变量 `LITEPULSE_DOMAIN` 后，运行 `docker compose -f docker-compose.example.yml up -d`。[示例配置](./docker-compose.example.yml)直接使用 Docker Hub 镜像。
+
+环境变量见 [.env.example](./.env.example)。仅在受信任的反向代理后运行时才开启 `TRUST_PROXY=true`。
+
+## 使用 AI 助手接入
+
+每个实例都提供与自身版本匹配的 LitePulse Skill。以 Codex 为例，将示例域名替换为你的实例域名后运行以下命令。
+
+```bash
+npx --yes @agentweave/install https://stats.example.com/agentweave-dist.tar.gz --target codex
+```
+
+如果使用 Claude Code、Cursor、Antigravity 或 Pi，将 `codex` 换成对应的 `claude`、`cursor`、`antigravity` 或 `pi`。也可以直接让助手读取实例上的 `/skill.md`。
+
+Skill 不包含项目的 `app_key`。打开项目的“接入指南与调试”，在“AI Agent (Skill)”标签页复制该项目的接入指令，发给助手即可。
+
+## 数据与隐私
+
+- 网页采集脚本不写入 Cookie。服务端按天计算独立访客数（UV），并过滤常见的网页爬虫。
+- 项目可以重置 `app_key`，历史统计会保留。暂停采集后，上报接口会返回 `410 Gone`，客户端应在本次会话内停止上报。
+- 公开看板只允许查看数据，展示时会对 `user_id` 脱敏。
 
 ## 文档与协议
 
-- 产品需求与架构决策：[docs/PRD.md](./docs/PRD.md)
-- 在线接口文档（Swagger UI）：部署后访问 `/api/docs`
-- 开源协议：MIT
+- [产品需求与架构设计](./docs/PRD.md)
+- [接口文档](http://127.0.0.1:3000/api/docs)和 [TypeScript 类型声明](http://127.0.0.1:3000/t.d.ts)（需先启动本地实例）
+- 开源协议为 [MIT](https://opensource.org/licenses/MIT)
