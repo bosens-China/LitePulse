@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import { Hono } from 'hono';
+import { credentialsSchema, formatZodError, loginSchema } from '../../shared/schemas.ts';
 import {
   createInitialAdmin,
   createUser,
@@ -7,103 +8,81 @@ import {
   getUserCount,
 } from '../db.ts';
 import { requireAuth } from '../middleware/auth.ts';
+import { createRateLimiter } from '../middleware/rateLimit.ts';
+import { readJsonBody, type AppEnv } from '../types.ts';
 import { hashPassword, signToken, verifyPassword } from '../utils/auth.ts';
 
-export const authRouter = Router();
+export const authRouter = new Hono<AppEnv>();
 
-function validateCredentials(usernameRaw: unknown, passwordRaw: unknown): { username: string; password: string } | { error: string } {
-  const username = typeof usernameRaw === 'string' ? usernameRaw.trim() : '';
-  const password = typeof passwordRaw === 'string' ? passwordRaw : '';
+const authRateLimit = createRateLimiter({
+  bucket: 'auth',
+  windowMs: 60_000,
+  maxRequests: 20,
+});
 
-  if (username.length < 2 || username.length > 32) {
-    return { error: '用户名长度需在 2 到 32 个字符之间' };
-  }
-  if (!/^[a-zA-Z0-9._-]+$/.test(username)) {
-    return { error: '用户名仅支持字母、数字、下划线、点号与短横线' };
-  }
-  if (password.length < 6 || password.length > 128) {
-    return { error: '密码长度需在 6 到 128 个字符之间' };
-  }
-  return { username, password };
-}
-
-authRouter.get('/status', (_req, res) => {
+authRouter.get('/status', (c) => {
   const initialized = getUserCount() > 0;
   const allowRegistration = getSetting('allow_registration') === 'true';
-  res.json({ initialized, allowRegistration });
+  return c.json({ initialized, allowRegistration });
 });
 
-authRouter.post('/setup', (req, res) => {
-  const validated = validateCredentials(req.body?.username, req.body?.password);
-  if ('error' in validated) {
-    res.status(400).json({ error: validated.error });
-    return;
+authRouter.post('/setup', authRateLimit, async (c) => {
+  const body = await readJsonBody(c);
+  const parsed = credentialsSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: formatZodError(parsed.error) }, 400);
   }
 
-  const passwordHash = hashPassword(validated.password);
-  const admin = createInitialAdmin(validated.username, passwordHash);
+  const admin = createInitialAdmin(parsed.data.username, hashPassword(parsed.data.password));
   if (!admin) {
-    res.status(409).json({ error: '系统已完成初始化，请直接登录' });
-    return;
+    return c.json({ error: '系统已完成初始化，请直接登录' }, 409);
   }
 
-  const token = signToken(admin);
-  res.status(201).json({ token, user: admin });
+  return c.json({ token: signToken(admin), user: admin }, 201);
 });
 
-authRouter.post('/register', (req, res) => {
+authRouter.post('/register', authRateLimit, async (c) => {
+  const body = await readJsonBody(c);
   const initialized = getUserCount() > 0;
   if (!initialized) {
-    // Allow first-user registration via /register as well for convenience, creating admin & locking registration
-    const validated = validateCredentials(req.body?.username, req.body?.password);
-    if ('error' in validated) {
-      res.status(400).json({ error: validated.error });
-      return;
+    const parsed = credentialsSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ error: formatZodError(parsed.error) }, 400);
     }
-    const admin = createInitialAdmin(validated.username, hashPassword(validated.password));
+    const admin = createInitialAdmin(parsed.data.username, hashPassword(parsed.data.password));
     if (!admin) {
-      res.status(409).json({ error: '系统已完成初始化，请直接登录' });
-      return;
+      return c.json({ error: '系统已完成初始化，请直接登录' }, 409);
     }
-    const token = signToken(admin);
-    res.status(201).json({ token, user: admin });
-    return;
+    return c.json({ token: signToken(admin), user: admin }, 201);
   }
 
   if (getSetting('allow_registration') !== 'true') {
-    res.status(403).json({ error: '管理员已关闭公开注册，请联系管理员添加账号' });
-    return;
+    return c.json({ error: '管理员已关闭公开注册，请联系管理员添加账号' }, 403);
   }
 
-  const validated = validateCredentials(req.body?.username, req.body?.password);
-  if ('error' in validated) {
-    res.status(400).json({ error: validated.error });
-    return;
+  const parsed = credentialsSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: formatZodError(parsed.error) }, 400);
   }
 
-  if (findUserByUsername(validated.username)) {
-    res.status(409).json({ error: '该用户名已存在' });
-    return;
+  if (findUserByUsername(parsed.data.username)) {
+    return c.json({ error: '该用户名已存在' }, 409);
   }
 
-  const user = createUser(validated.username, hashPassword(validated.password), 'member');
-  const token = signToken(user);
-  res.status(201).json({ token, user });
+  const user = createUser(parsed.data.username, hashPassword(parsed.data.password), 'member');
+  return c.json({ token: signToken(user), user }, 201);
 });
 
-authRouter.post('/login', (req, res) => {
-  const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-
-  if (!username || !password) {
-    res.status(400).json({ error: '请输入用户名和密码' });
-    return;
+authRouter.post('/login', authRateLimit, async (c) => {
+  const body = await readJsonBody(c);
+  const parsed = loginSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: formatZodError(parsed.error) }, 400);
   }
 
-  const dbUser = findUserByUsername(username);
-  if (!dbUser || !verifyPassword(password, dbUser.password_hash)) {
-    res.status(401).json({ error: '用户名或密码错误' });
-    return;
+  const dbUser = findUserByUsername(parsed.data.username);
+  if (!dbUser || !verifyPassword(parsed.data.password, dbUser.password_hash)) {
+    return c.json({ error: '用户名或密码错误' }, 401);
   }
 
   const user = {
@@ -112,10 +91,9 @@ authRouter.post('/login', (req, res) => {
     role: dbUser.role,
     created_at: dbUser.created_at,
   };
-  const token = signToken(user);
-  res.json({ token, user });
+  return c.json({ token: signToken(user), user });
 });
 
-authRouter.get('/me', requireAuth, (req, res) => {
-  res.json({ user: req.authUser });
+authRouter.get('/me', requireAuth, (c) => {
+  return c.json({ user: c.get('authUser') });
 });

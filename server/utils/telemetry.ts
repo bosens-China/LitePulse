@@ -92,7 +92,8 @@ export function parseUserAgent(
     os = 'Linux';
   }
 
-  let browser = platform === 'desktop' || platform === 'cli' || platform === 'server' ? 'App' : 'Other';
+  let browser =
+    platform === 'desktop' || platform === 'cli' || platform === 'server' ? 'App' : 'Other';
   if (platform === 'web') {
     if (/edg\//i.test(text) || /edge\//i.test(text)) {
       browser = 'Edge';
@@ -135,15 +136,21 @@ export function normalizeUrlPath(rawUrl: unknown): { path: string | null; host: 
   if (/^https?:\/\//i.test(trimmed)) {
     try {
       const parsed = new URL(trimmed);
-      const path = (parsed.pathname || '/').slice(0, 512);
+      const rawHash = parsed.hash ? parsed.hash.split('?')[0] : '';
+      const cleanHash = rawHash.length > 1 ? rawHash : '';
+      const path = `${parsed.pathname || '/'}${cleanHash}`.slice(0, 512);
       return { path, host: parsed.hostname.toLowerCase().replace(/^www\./, '') };
     } catch {
       return { path: trimmed.slice(0, 512), host: null };
     }
   }
-  const withoutQuery = trimmed.split('?')[0].split('#')[0];
-  const normalized = withoutQuery.startsWith('/') ? withoutQuery : `/${withoutQuery}`;
-  return { path: normalized.slice(0, 512), host: null };
+  const hashIndex = trimmed.indexOf('#');
+  const beforeHash = hashIndex >= 0 ? trimmed.slice(0, hashIndex) : trimmed;
+  const rawHashPart = hashIndex >= 0 ? trimmed.slice(hashIndex).split('?')[0] : '';
+  const hashPart = rawHashPart.length > 1 ? rawHashPart : '';
+  const cleanPathname = beforeHash.split('?')[0] || '/';
+  const normalizedPathname = cleanPathname.startsWith('/') ? cleanPathname : `/${cleanPathname}`;
+  return { path: `${normalizedPathname}${hashPart}`.slice(0, 512), host: null };
 }
 
 export function cleanReferer(rawReferer: unknown, ownHost?: string | null): string | null {
@@ -194,7 +201,11 @@ export function extractCountry(
   const cf = headers['cf-ipcountry'];
   const vercel = headers['x-vercel-ip-country'];
   const candidate = Array.isArray(cf) ? cf[0] : cf || (Array.isArray(vercel) ? vercel[0] : vercel);
-  if (typeof candidate === 'string' && candidate.trim() && candidate.trim().toUpperCase() !== 'XX') {
+  if (
+    typeof candidate === 'string' &&
+    candidate.trim() &&
+    candidate.trim().toUpperCase() !== 'XX'
+  ) {
     return candidate.trim().toUpperCase().slice(0, 32);
   }
   return 'Unknown';
@@ -295,7 +306,11 @@ export function normalizeIngestPayload(
     const items: NormalizedEventInput[] = [];
     for (const entry of record.events.slice(0, 100)) {
       if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
-        const normalized = normalizeSingleItem(entry as Record<string, unknown>, sharedDefaults, nowMs);
+        const normalized = normalizeSingleItem(
+          entry as Record<string, unknown>,
+          sharedDefaults,
+          nowMs
+        );
         if (normalized) {
           items.push(normalized);
         }

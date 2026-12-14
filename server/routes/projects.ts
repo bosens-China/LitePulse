@@ -1,6 +1,12 @@
-import { Router } from 'express';
-import type { Request, Response } from 'express';
-import type { Project, ProjectStatus, ProjectType, StatsRange } from '../../shared/types.ts';
+import { type Context, Hono } from 'hono';
+import {
+  createProjectSchema,
+  formatZodError,
+  parseStatsRange,
+  toggleShareSchema,
+  updateProjectSchema,
+} from '../../shared/schemas.ts';
+import type { Project } from '../../shared/types.ts';
 import {
   clearProjectEvents,
   createProject,
@@ -12,151 +18,127 @@ import {
   updateProject,
 } from '../db.ts';
 import { requireAuth } from '../middleware/auth.ts';
+import { parseTzOffsetMinutes, readJsonBody, type AppEnv } from '../types.ts';
 import { generateAppKey, generateShareToken } from '../utils/auth.ts';
 
-export const projectsRouter = Router();
+export const projectsRouter = new Hono<AppEnv>();
 
-projectsRouter.use(requireAuth);
+projectsRouter.use('*', requireAuth);
 
-const VALID_TYPES = new Set<ProjectType>(['web', 'saas', 'desktop']);
-const VALID_STATUSES = new Set<ProjectStatus>(['active', 'suspended']);
-const VALID_RANGES = new Set<StatsRange>(['24h', '7d', '30d']);
-
-function resolveAuthorizedProject(req: Request, res: Response): Project | null {
-  const id = Number(req.params.id);
+function resolveAuthorizedProject(
+  c: Context<AppEnv>
+): { project: Project } | { response: Response } {
+  const id = Number(c.req.param('id'));
   if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: '无效的项目 ID' });
-    return null;
+    return { response: c.json({ error: '无效的项目 ID' }, 400) };
   }
   const project = findProjectById(id);
   if (!project) {
-    res.status(404).json({ error: '项目不存在' });
-    return null;
+    return { response: c.json({ error: '项目不存在' }, 404) };
   }
-  const user = req.authUser!;
+  const user = c.get('authUser');
   if (user.role !== 'admin' && project.user_id !== user.id) {
-    res.status(403).json({ error: '无权访问该项目' });
-    return null;
+    return { response: c.json({ error: '无权访问该项目' }, 403) };
   }
-  return project;
+  return { project };
 }
 
-projectsRouter.get('/', (req, res) => {
-  const projects = listProjectsForUser(req.authUser!);
-  res.json({ projects });
+projectsRouter.get('/', (c) => {
+  const projects = listProjectsForUser(c.get('authUser'));
+  return c.json({ projects });
 });
 
-projectsRouter.post('/', (req, res) => {
-  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
-  const typeRaw = typeof req.body?.type === 'string' ? req.body.type.trim().toLowerCase() : 'web';
-  const type = VALID_TYPES.has(typeRaw as ProjectType) ? (typeRaw as ProjectType) : 'web';
-
-  if (name.length < 1 || name.length > 64) {
-    res.status(400).json({ error: '项目名称长度需在 1 到 64 个字符之间' });
-    return;
+projectsRouter.post('/', async (c) => {
+  const body = await readJsonBody(c);
+  const parsed = createProjectSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: formatZodError(parsed.error) }, 400);
   }
 
   const project = createProject({
-    userId: req.authUser!.id,
-    name,
-    type,
+    userId: c.get('authUser').id,
+    name: parsed.data.name,
+    type: parsed.data.type,
     appKey: generateAppKey(),
   });
 
-  res.status(201).json({ project });
+  return c.json({ project }, 201);
 });
 
-projectsRouter.patch('/:id', (req, res) => {
-  const project = resolveAuthorizedProject(req, res);
-  if (!project) return;
+projectsRouter.patch('/:id', async (c) => {
+  const resolved = resolveAuthorizedProject(c);
+  if ('response' in resolved) return resolved.response;
 
-  const patch: Partial<{ name: string; type: ProjectType; status: ProjectStatus }> = {};
-
-  if (req.body?.name !== undefined) {
-    const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
-    if (name.length < 1 || name.length > 64) {
-      res.status(400).json({ error: '项目名称长度需在 1 到 64 个字符之间' });
-      return;
-    }
-    patch.name = name;
+  const body = await readJsonBody(c);
+  const parsed = updateProjectSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: formatZodError(parsed.error) }, 400);
   }
 
-  if (req.body?.type !== undefined) {
-    const typeRaw = typeof req.body.type === 'string' ? req.body.type.trim().toLowerCase() : '';
-    if (!VALID_TYPES.has(typeRaw as ProjectType)) {
-      res.status(400).json({ error: '无效的项目类型' });
-      return;
-    }
-    patch.type = typeRaw as ProjectType;
+  const updated = updateProject(resolved.project.id, parsed.data);
+  return c.json({ project: updated });
+});
+
+projectsRouter.post('/:id/reset-key', (c) => {
+  const resolved = resolveAuthorizedProject(c);
+  if ('response' in resolved) return resolved.response;
+
+  const updated = updateProject(resolved.project.id, { app_key: generateAppKey() });
+  return c.json({ project: updated });
+});
+
+projectsRouter.post('/:id/share', async (c) => {
+  const resolved = resolveAuthorizedProject(c);
+  if ('response' in resolved) return resolved.response;
+
+  const body = await readJsonBody(c);
+  const parsed = toggleShareSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: formatZodError(parsed.error) }, 400);
   }
 
-  if (req.body?.status !== undefined) {
-    const statusRaw = typeof req.body.status === 'string' ? req.body.status.trim().toLowerCase() : '';
-    if (!VALID_STATUSES.has(statusRaw as ProjectStatus)) {
-      res.status(400).json({ error: '无效的项目状态' });
-      return;
-    }
-    patch.status = statusRaw as ProjectStatus;
-  }
-
-  const updated = updateProject(project.id, patch);
-  res.json({ project: updated });
+  const nextToken = parsed.data.enabled
+    ? resolved.project.share_token || generateShareToken()
+    : null;
+  const updated = updateProject(resolved.project.id, { share_token: nextToken });
+  return c.json({ project: updated });
 });
 
-projectsRouter.post('/:id/reset-key', (req, res) => {
-  const project = resolveAuthorizedProject(req, res);
-  if (!project) return;
+projectsRouter.post('/:id/clear-events', (c) => {
+  const resolved = resolveAuthorizedProject(c);
+  if ('response' in resolved) return resolved.response;
 
-  const updated = updateProject(project.id, { app_key: generateAppKey() });
-  res.json({ project: updated });
+  const deleted = clearProjectEvents(resolved.project.id);
+  return c.json({ deleted });
 });
 
-projectsRouter.post('/:id/share', (req, res) => {
-  const project = resolveAuthorizedProject(req, res);
-  if (!project) return;
+projectsRouter.delete('/:id', (c) => {
+  const resolved = resolveAuthorizedProject(c);
+  if ('response' in resolved) return resolved.response;
 
-  const enabled = Boolean(req.body?.enabled);
-  const nextToken = enabled ? project.share_token || generateShareToken() : null;
-  const updated = updateProject(project.id, { share_token: nextToken });
-  res.json({ project: updated });
+  deleteProjectById(resolved.project.id);
+  return c.json({ deleted: true });
 });
 
-projectsRouter.post('/:id/clear-events', (req, res) => {
-  const project = resolveAuthorizedProject(req, res);
-  if (!project) return;
+projectsRouter.get('/:id/stats', (c) => {
+  const resolved = resolveAuthorizedProject(c);
+  if ('response' in resolved) return resolved.response;
 
-  const deleted = clearProjectEvents(project.id);
-  res.json({ deleted });
+  const range = parseStatsRange(c.req.query('range'));
+  const tzOffsetMinutes = parseTzOffsetMinutes(c.req.query('tz'));
+  const stats = queryProjectStats(resolved.project.id, range, tzOffsetMinutes);
+  return c.json(stats);
 });
 
-projectsRouter.delete('/:id', (req, res) => {
-  const project = resolveAuthorizedProject(req, res);
-  if (!project) return;
+projectsRouter.get('/:id/events/:eventName', (c) => {
+  const resolved = resolveAuthorizedProject(c);
+  if ('response' in resolved) return resolved.response;
 
-  deleteProjectById(project.id);
-  res.json({ deleted: true });
-});
-
-projectsRouter.get('/:id/stats', (req, res) => {
-  const project = resolveAuthorizedProject(req, res);
-  if (!project) return;
-
-  const rangeParam = typeof req.query.range === 'string' ? req.query.range : '7d';
-  const range: StatsRange = VALID_RANGES.has(rangeParam as StatsRange) ? (rangeParam as StatsRange) : '7d';
-  const stats = queryProjectStats(project.id, range);
-  res.json(stats);
-});
-
-projectsRouter.get('/:id/events/:eventName', (req, res) => {
-  const project = resolveAuthorizedProject(req, res);
-  if (!project) return;
-
-  const eventName = typeof req.params.eventName === 'string' ? req.params.eventName.trim() : '';
+  const eventName = (c.req.param('eventName') ?? '').trim();
   if (!eventName) {
-    res.status(400).json({ error: '事件名称不能为空' });
-    return;
+    return c.json({ error: '事件名称不能为空' }, 400);
   }
 
-  const events = queryRecentCustomEventDetails(project.id, eventName, 20);
-  res.json({ event_name: eventName, events });
+  const events = queryRecentCustomEventDetails(resolved.project.id, eventName, 20);
+  return c.json({ event_name: eventName, events });
 });

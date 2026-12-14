@@ -1,7 +1,8 @@
-import { Router } from 'express';
-import type { Request, Response } from 'express';
+import { type Context, Hono } from 'hono';
 import { findProjectByAppKey, getUvSalt, insertEventsBatch } from '../db.ts';
 import type { InsertEventRow } from '../db.ts';
+import { createRateLimiter, getRequestClientIp } from '../middleware/rateLimit.ts';
+import { readJsonBody, type AppEnv } from '../types.ts';
 import { verifyToken } from '../utils/auth.ts';
 import {
   computeClientId,
@@ -11,31 +12,30 @@ import {
   parseUserAgent,
 } from '../utils/telemetry.ts';
 
-export const ingestRouter = Router();
+export const ingestRouter = new Hono<AppEnv>();
 
-function applyPermissiveCors(res: Response): void {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
-  res.setHeader('Access-Control-Max-Age', '86400');
+const ingestRateLimit = createRateLimiter({
+  bucket: 'ingest',
+  windowMs: 60_000,
+  maxRequests: 300,
+  withPermissiveCors: true,
+});
+
+function applyPermissiveCors(c: Context<AppEnv>): void {
+  c.header('Access-Control-Allow-Origin', '*');
+  c.header('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  c.header(
+    'Access-Control-Allow-Headers',
+    'Content-Type, Accept, Authorization, X-LitePulse-Simulate'
+  );
+  c.header('Access-Control-Max-Age', '86400');
 }
 
-function getClientIp(req: Request): string {
-  const xff = req.headers['x-forwarded-for'];
-  if (typeof xff === 'string' && xff.trim()) {
-    return xff.split(',')[0].trim();
-  }
-  if (Array.isArray(xff) && xff.length > 0) {
-    return xff[0].split(',')[0].trim();
-  }
-  return req.ip || req.socket.remoteAddress || '0.0.0.0';
-}
-
-function isVerifiedSimulationRequest(req: Request, projectOwnerId: number): boolean {
-  if (req.headers['x-litepulse-simulate'] !== '1') {
+function isVerifiedSimulationRequest(c: Context<AppEnv>, projectOwnerId: number): boolean {
+  if (c.req.header('x-litepulse-simulate') !== '1') {
     return false;
   }
-  const authHeader = req.headers.authorization;
+  const authHeader = c.req.header('authorization');
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return false;
   }
@@ -46,40 +46,42 @@ function isVerifiedSimulationRequest(req: Request, projectOwnerId: number): bool
   return payload.role === 'admin' || payload.sub === projectOwnerId;
 }
 
-ingestRouter.options('/', (_req, res) => {
-  applyPermissiveCors(res);
-  res.status(204).end();
+ingestRouter.options('/', (c) => {
+  applyPermissiveCors(c);
+  return c.body(null, 204);
 });
 
-ingestRouter.post('/', (req, res) => {
-  applyPermissiveCors(res);
+ingestRouter.post('/', ingestRateLimit, async (c) => {
+  applyPermissiveCors(c);
 
-  const { appKey, items } = normalizeIngestPayload(req.body);
+  const body = await readJsonBody(c);
+  const { appKey, items } = normalizeIngestPayload(body);
   if (!appKey) {
-    res.status(400).json({ error: 'Missing required app_key' });
-    return;
+    return c.json({ error: 'Missing required app_key' }, 400);
   }
 
   const project = findProjectByAppKey(appKey);
   if (!project) {
-    res.status(404).json({ error: 'Unknown app_key' });
-    return;
+    return c.json({ error: 'Unknown app_key' }, 404);
   }
 
   if (project.status === 'suspended') {
-    res.status(410).json({ error: 'Project telemetry is suspended' });
-    return;
+    return c.json({ error: 'Project telemetry is suspended' }, 410);
   }
 
   if (items.length === 0) {
-    res.status(202).json({ accepted: 0 });
-    return;
+    return c.json({ accepted: 0 }, 202);
   }
 
-  const ua = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '';
-  const ip = getClientIp(req);
+  const ua = c.req.header('user-agent') ?? '';
+  const ip = getRequestClientIp(c);
   const uvSalt = getUvSalt();
-  const bypassBotFilter = isVerifiedSimulationRequest(req, project.user_id);
+  const bypassBotFilter = isVerifiedSimulationRequest(c, project.user_id);
+
+  const geoHeaders: Record<string, string | undefined> = {
+    'cf-ipcountry': c.req.header('cf-ipcountry'),
+    'x-vercel-ip-country': c.req.header('x-vercel-ip-country'),
+  };
 
   const rowsToInsert: InsertEventRow[] = [];
 
@@ -98,10 +100,7 @@ ingestRouter.post('/', (req, res) => {
       timestampMs: item.created_at,
     });
 
-    const country = extractCountry(
-      item.country,
-      req.headers as Record<string, string | string[] | undefined>
-    );
+    const country = extractCountry(item.country, geoHeaders);
 
     rowsToInsert.push({
       project_id: project.id,
@@ -124,5 +123,5 @@ ingestRouter.post('/', (req, res) => {
     insertEventsBatch(rowsToInsert);
   }
 
-  res.status(202).json({ accepted: rowsToInsert.length });
+  return c.json({ accepted: rowsToInsert.length }, 202);
 });

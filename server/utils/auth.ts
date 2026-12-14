@@ -3,10 +3,25 @@ import jwt from 'jsonwebtoken';
 import type { UserRole } from '../../shared/types.ts';
 
 const EPHEMERAL_JWT_SECRET = crypto.randomBytes(32).toString('hex');
+let persistedJwtSecret: string | null = null;
+
+export function setPersistedJwtSecret(secret: string | null): void {
+  if (secret === null) {
+    persistedJwtSecret = null;
+    return;
+  }
+  const trimmed = secret.trim();
+  if (trimmed.length >= 16) {
+    persistedJwtSecret = trimmed;
+  }
+}
 
 function getJwtSecret(): string {
   const configured = process.env.JWT_SECRET?.trim();
-  return configured && configured.length >= 16 ? configured : EPHEMERAL_JWT_SECRET;
+  if (configured && configured.length >= 16) {
+    return configured;
+  }
+  return persistedJwtSecret ?? EPHEMERAL_JWT_SECRET;
 }
 
 export interface JwtPayload {

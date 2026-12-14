@@ -1,0 +1,10 @@
+{
+  "name": "litepulse",
+  "version": "0.1.0",
+  "description": "Zero-SDK analytics and telemetry integration skill for LitePulse across Web blogs, SaaS apps, Desktop apps, CLIs, and backend services.",
+  "author": {
+    "name": "LitePulse"
+  },
+  "license": "MIT",
+  "keywords": ["litepulse", "analytics", "telemetry", "tracking", "zero-sdk"]
+}
