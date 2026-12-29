@@ -39,17 +39,17 @@ jobs:
       - name: Format check
         run: pnpm format:check
 
-      - name: Typecheck / Lint
+      - name: Typecheck / Lint (app & packages)
         run: pnpm lint
 
-      - name: Unit tests
+      - name: Unit tests (app & packages)
         run: pnpm test
 
-      - name: Build app & AgentWeave package
+      - name: Build app & SDK/Vite packages
         run: pnpm build
 
-      - name: Verify AgentWeave archive
-        run: HOME=/tmp/aw-ci pnpm exec agentweave-install ./dist/agentweave-dist.tar.gz --target codex,claude,cursor,antigravity,pi --dry-run --json
+      - name: Verify @litepulse/sdk CLI binary
+        run: node packages/sdk/dist/cli.js --version --format json
 
   docker:
     name: Docker Build & Push (linux/amd64)

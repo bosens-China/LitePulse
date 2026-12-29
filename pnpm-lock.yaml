@@ -87,12 +87,6 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
-      '@agentweave/core':
-        specifier: ^1.0.0
-        version: 1.0.0
-      '@agentweave/install':
-        specifier: ^1.0.0
-        version: 1.0.0
       '@biomejs/biome':
         specifier: ^2.6.11
         version: 2.6.11
@@ -124,17 +118,15 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.8)(vite@8.4.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/sdk: {}
+
+  packages/vite-plugin:
+    dependencies:
+      vite:
+        specifier: '>=5.0.0'
+        version: 8.4.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
+
 packages:
-
-  '@agentweave/core@1.0.0':
-    resolution: {integrity: sha512-g16Eci6YzZmEni1kzTZqu4Ts9gvbMrrTto8e1eTL/T0+ogb/s3wCz1JE9fYudq/8z9mS9EPsF2TZ4jIH49vSag==}
-    engines: {node: '>=22.13.0'}
-    hasBin: true
-
-  '@agentweave/install@1.0.0':
-    resolution: {integrity: sha512-HFoqWX6ZPSZPtJ4c+HpE+V638rlShR3yn82sMlamgf1EP1dl7ivASyAcQnz68VT0BA+YygU/w2A/ykZx3PYEJw==}
-    engines: {node: '>=22.13.0'}
-    hasBin: true
 
   '@babel/code-frame@7.29.17':
     resolution: {integrity: sha512-IdlVpcDeoDATtN2cfmnVk0A4XJKhu7SlpGuSaiOFdko09YC1MD07WokWUSEdw5R2o4o8VObX2LzViQW6VXnzkA==}
@@ -2318,14 +2310,6 @@ packages:
 
 snapshots:
 
-  '@agentweave/core@1.0.0':
-    dependencies:
-      jiti: 2.7.0
-      semver: 7.8.6
-      yaml: 2.9.1
-
-  '@agentweave/install@1.0.0': {}
-
   '@babel/code-frame@7.29.17':
     dependencies:
       '@babel/helper-validator-identifier': 7.29.17
@@ -3118,8 +3102,8 @@ snapshots:
 
   '@vitest/spy@5.1.2': {}
 
-  ajv-formats@2.1.1(ajv@8.20.0):
-    optionalDependencies:
+  ajv-formats@2.1.1:
+    dependencies:
       ajv: 8.20.0
 
   ajv@8.20.0:
@@ -3210,7 +3194,7 @@ snapshots:
   conf@10.2.0:
     dependencies:
       ajv: 8.20.0
-      ajv-formats: 2.1.1(ajv@8.20.0)
+      ajv-formats: 2.1.1
       atomically: 1.7.0
       debounce-fn: 4.0.0
       dot-prop: 6.0.1
@@ -4167,7 +4151,8 @@ snapshots:
 
   yallist@3.1.1: {}
 
-  yaml@2.9.1: {}
+  yaml@2.9.1:
+    optional: true
 
   yocto-spinner@1.2.2:
     dependencies:

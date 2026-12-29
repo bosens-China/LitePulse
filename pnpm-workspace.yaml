@@ -1,8 +1,7 @@
+packages:
+  - 'packages/*'
+
 allowBuilds:
   better-sqlite3: true
   esbuild: true
   simple-git-hooks: true
-
-minimumReleaseAgeExclude:
-  - '@agentweave/core@1.0.0'
-  - '@agentweave/install@1.0.0'

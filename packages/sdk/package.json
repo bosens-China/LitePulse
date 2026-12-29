@@ -1,0 +1,63 @@
+{
+  "name": "@litepulse/sdk",
+  "version": "0.1.0",
+  "description": "Zero-dependency LitePulse telemetry SDK for Node.js CLIs, Electron, servers, SSR frameworks, browsers, and Chrome Extension MV3 Service Workers",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bosens-China/LitePulse.git",
+    "directory": "packages/sdk"
+  },
+  "keywords": [
+    "litepulse",
+    "analytics",
+    "telemetry",
+    "sdk",
+    "cli",
+    "electron",
+    "service-worker",
+    "nextjs",
+    "ssr",
+    "browser"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    },
+    "./ssr": {
+      "types": "./dist/ssr.d.ts",
+      "import": "./dist/ssr.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "litepulse-sdk": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "prebuild": "node scripts/gen-version.mjs",
+    "build": "rm -rf dist && tsc -p tsconfig.json && chmod +x dist/cli.js",
+    "pretest": "node scripts/gen-version.mjs",
+    "test": "vitest run",
+    "pretypecheck": "node scripts/gen-version.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

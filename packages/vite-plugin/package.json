@@ -1,0 +1,53 @@
+{
+  "name": "@litepulse/vite",
+  "version": "0.1.0",
+  "description": "Zero-dependency Vite plugin and Astro integration that injects LitePulse analytics at build time",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bosens-China/LitePulse.git",
+    "directory": "packages/vite-plugin"
+  },
+  "keywords": [
+    "litepulse",
+    "vite",
+    "vite-plugin",
+    "astro",
+    "analytics",
+    "telemetry",
+    "pwa"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./astro": {
+      "types": "./dist/astro.d.ts",
+      "import": "./dist/astro.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "peerDependencies": {
+    "vite": ">=5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.json",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

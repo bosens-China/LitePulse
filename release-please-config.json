@@ -1,0 +1,17 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "node",
+  "include-component-in-tag": true,
+  "packages": {
+    "packages/sdk": {
+      "package-name": "@litepulse/sdk",
+      "component": "sdk",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "packages/vite-plugin": {
+      "package-name": "@litepulse/vite",
+      "component": "vite",
+      "changelog-path": "CHANGELOG.md"
+    }
+  }
+}

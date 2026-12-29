@@ -1,0 +1,79 @@
+name: Release Packages
+
+# First-publish guardrail (npm OIDC Trusted Publishing):
+# For brand-new packages that have never been published to npm yet, do NOT merge the
+# initial Release PR before completing one manual first publish (`pnpm publish --access public`)
+# and binding the GitHub Actions Trusted Publisher on npmjs.com for each package.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+jobs:
+  release:
+    name: Release Please & Publish npm Packages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run release-please
+        id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+      - name: Checkout
+        if: >-
+          steps.release.outputs['packages/sdk--release_created'] == 'true' ||
+          steps.release.outputs['packages/vite-plugin--release_created'] == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        if: >-
+          steps.release.outputs['packages/sdk--release_created'] == 'true' ||
+          steps.release.outputs['packages/vite-plugin--release_created'] == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+
+      - name: Setup Node.js (npm >= 11.5.1 for OIDC Trusted Publishing)
+        if: >-
+          steps.release.outputs['packages/sdk--release_created'] == 'true' ||
+          steps.release.outputs['packages/vite-plugin--release_created'] == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        if: >-
+          steps.release.outputs['packages/sdk--release_created'] == 'true' ||
+          steps.release.outputs['packages/vite-plugin--release_created'] == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Build and test packages
+        if: >-
+          steps.release.outputs['packages/sdk--release_created'] == 'true' ||
+          steps.release.outputs['packages/vite-plugin--release_created'] == 'true'
+        run: |
+          pnpm --filter @litepulse/sdk build
+          pnpm --filter @litepulse/sdk test
+          pnpm --filter @litepulse/vite build
+          pnpm --filter @litepulse/vite test
+
+      # Topological publish order: core SDK first, then Vite plugin
+      - name: Publish @litepulse/sdk
+        if: steps.release.outputs['packages/sdk--release_created'] == 'true'
+        working-directory: packages/sdk
+        run: pnpm publish --access public --no-git-checks --provenance
+
+      - name: Publish @litepulse/vite
+        if: steps.release.outputs['packages/vite-plugin--release_created'] == 'true'
+        working-directory: packages/vite-plugin
+        run: pnpm publish --access public --no-git-checks --provenance
