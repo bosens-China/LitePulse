@@ -45,7 +45,7 @@ function runTransform(
   if (!hook || typeof hook === 'function') {
     throw new Error('Expected object form transformIndexHtml hook');
   }
-  expect(hook.order).toBe('pre');
+  expect(hook.order === 'pre' || hook.order === 'post').toBe(true);
   return hook.handler.call({} as never, html, ctx) as TransformResult;
 }
 
@@ -511,6 +511,51 @@ describe('@litepulse/vite', () => {
     expect(fullJs).toContain('unhandledrejection');
     expect(fullJs).toContain('trackError');
     expect(fullJs).toContain('hashchange');
+
+    // Real vite.build() with bundleScript: true emits dist/litepulse.js with ZERO non-module Vite warnings
+    const bundleRoot = mkdtempSync(join(tmpdir(), 'lp-vite-bundle-warn-'));
+    tempDirs.push(bundleRoot);
+    writeFileSync(
+      join(bundleRoot, 'index.html'),
+      '<!doctype html><html><head><title>BundleWarn</title></head><body><script type="module" src="/main.js"></script></body></html>'
+    );
+    writeFileSync(join(bundleRoot, 'main.js'), 'console.log("ok");\n');
+    const viteWarnings: string[] = [];
+    const fetchStub = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('(function(){window.__lp_real=1;})();', { status: 200 }));
+    await viteBuild({
+      root: bundleRoot,
+      customLogger: {
+        info() {},
+        warn(msg) {
+          viteWarnings.push(msg);
+        },
+        warnOnce(msg) {
+          viteWarnings.push(msg);
+        },
+        error() {},
+        clearScreen() {},
+        hasErrorLogged: () => false,
+        hasWarned: false,
+      },
+      plugins: [
+        litepulse({
+          url: 'https://stats.example.com',
+          appKey: 'lp_bundle_nowarn',
+          bundleScript: true,
+        }),
+      ],
+      build: { outDir: 'dist', emptyOutDir: true, minify: false },
+    });
+    fetchStub.mockRestore();
+    expect(viteWarnings.join('\n')).not.toContain('can\'t be bundled without type="module"');
+    expect(readFileSync(join(bundleRoot, 'dist', 'index.html'), 'utf8')).toContain(
+      'src="/litepulse.js"'
+    );
+    expect(readFileSync(join(bundleRoot, 'dist', 'litepulse.js'), 'utf8')).toContain(
+      'window.__lp_real=1'
+    );
 
     // serve mode skips injection
     const devPlugin = litepulse({

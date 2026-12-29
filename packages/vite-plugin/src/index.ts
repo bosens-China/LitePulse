@@ -439,7 +439,12 @@ export function litepulse(options: LitePulseViteOptions = {}): Plugin {
     },
 
     transformIndexHtml: {
-      order: 'pre',
+      // Root-relative local/bundled classic scripts inject in `post` to avoid Vite's non-module bundling warning
+      order:
+        options.inject !== 'module' &&
+        (options.bundleScript === true || options.localScript === true || Boolean(options.apiUrl))
+          ? 'post'
+          : 'pre',
       handler(html: string, ctx: IndexHtmlTransformContext) {
         if (!isEnabled(ctx)) {
           return undefined;
