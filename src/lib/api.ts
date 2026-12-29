@@ -1,8 +1,16 @@
 import type {
+  AgentToken,
+  AgentTokenScope,
   AuthStatusResponse,
   AuthUser,
+  CreateAgentTokenResponse,
   EventDetailItem,
+  FunnelReportResponse,
+  IntegrationMode,
   Project,
+  ProjectFunnel,
+  ProjectRetentionResponse,
+  ProjectsOverviewResponse,
   ProjectStatsResponse,
   ProjectStatus,
   ProjectType,
@@ -10,6 +18,7 @@ import type {
   StatsRange,
   SystemSettingsResponse,
   UserRole,
+  UserTimelineResponse,
 } from '../../shared/types';
 
 export class ApiError extends Error {
@@ -53,7 +62,7 @@ export function getAuthToken(): string | null {
   return inMemoryToken;
 }
 
-function getClientTzOffsetMinutes(): number {
+export function getClientTzOffsetMinutes(): number {
   return -new Date().getTimezoneOffset();
 }
 
@@ -120,16 +129,29 @@ export const getMe = (signal?: AbortSignal) =>
 export const listProjects = (signal?: AbortSignal) =>
   request<{ projects: Project[] }>('/api/projects', { signal });
 
+export const getProjectsOverview = (signal?: AbortSignal) =>
+  request<ProjectsOverviewResponse>(`/api/projects/overview?tz=${getClientTzOffsetMinutes()}`, {
+    signal,
+  });
+
 export const createProject = (name: string, type: ProjectType) =>
   request<{ project: Project }>('/api/projects', {
     method: 'POST',
     body: JSON.stringify({ name, type }),
   });
 
-export const updateProject = (
-  id: number,
-  patch: Partial<{ name: string; type: ProjectType; status: ProjectStatus }>
-) =>
+export type UpdateProjectPatch = Partial<{
+  name: string;
+  type: ProjectType;
+  status: ProjectStatus;
+  repo: string | null;
+  homepage: string | null;
+  allowed_origins: string[];
+  integration_mode: IntegrationMode | null;
+  sdk_version: string | null;
+}>;
+
+export const updateProject = (id: number, patch: UpdateProjectPatch) =>
   request<{ project: Project }>(`/api/projects/${id}`, {
     method: 'PATCH',
     body: JSON.stringify(patch),
@@ -168,6 +190,66 @@ export const getProjectEventDetails = (id: number, eventName: string, signal?: A
     { signal }
   );
 
+// Funnels
+export const listFunnels = (projectId: number, signal?: AbortSignal) =>
+  request<{ funnels: ProjectFunnel[] }>(`/api/projects/${projectId}/funnels`, { signal });
+
+export const createFunnel = (projectId: number, payload: { name: string; steps: string[] }) =>
+  request<{ funnel: ProjectFunnel }>(`/api/projects/${projectId}/funnels`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+
+export const updateFunnel = (
+  projectId: number,
+  funnelId: number,
+  payload: { name?: string; steps?: string[] }
+) =>
+  request<{ funnel: ProjectFunnel }>(`/api/projects/${projectId}/funnels/${funnelId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+
+export const deleteFunnel = (projectId: number, funnelId: number) =>
+  request<{ deleted: boolean }>(`/api/projects/${projectId}/funnels/${funnelId}`, {
+    method: 'DELETE',
+  });
+
+export const getFunnelReport = (
+  projectId: number,
+  funnelId: number,
+  range: StatsRange,
+  tz: number = getClientTzOffsetMinutes(),
+  signal?: AbortSignal
+) =>
+  request<FunnelReportResponse>(
+    `/api/projects/${projectId}/funnels/${funnelId}/report?range=${encodeURIComponent(range)}&tz=${tz}`,
+    { signal }
+  );
+
+// Retention
+export const getProjectRetention = (
+  projectId: number,
+  days: 7 | 14 | 30 = 14,
+  tz: number = getClientTzOffsetMinutes(),
+  signal?: AbortSignal
+) =>
+  request<ProjectRetentionResponse>(`/api/projects/${projectId}/retention?days=${days}&tz=${tz}`, {
+    signal,
+  });
+
+// User timeline
+export const getUserTimeline = (
+  projectId: number,
+  userId: string,
+  limit = 50,
+  signal?: AbortSignal
+) =>
+  request<UserTimelineResponse>(
+    `/api/projects/${projectId}/users/${encodeURIComponent(userId)}/timeline?limit=${limit}`,
+    { signal }
+  );
+
 // Public share
 export const getPublicShare = (shareToken: string, range: StatsRange, signal?: AbortSignal) =>
   request<PublicShareResponse>(
@@ -185,14 +267,36 @@ export const getPublicShareEventDetails = (
     { signal }
   );
 
-// Admin
+// Admin & System settings
 export const getAdminSettings = (signal?: AbortSignal) =>
   request<SystemSettingsResponse>('/api/admin/settings', { signal });
 
-export const updateAdminSettings = (allow_registration: boolean) =>
+export type UpdateSystemSettingsPatch = Partial<{
+  allow_registration: boolean;
+  retention_days: number;
+}>;
+
+export const updateSystemSettings = (patch: UpdateSystemSettingsPatch) =>
   request<SystemSettingsResponse>('/api/admin/settings', {
     method: 'PATCH',
-    body: JSON.stringify({ allow_registration }),
+    body: JSON.stringify(patch),
+  });
+
+export const updateAdminSettings = updateSystemSettings;
+
+// Agent API Tokens
+export const listAgentTokens = (signal?: AbortSignal) =>
+  request<{ tokens: AgentToken[] }>('/api/admin/tokens', { signal });
+
+export const createAgentToken = (name: string, scopes: AgentTokenScope[]) =>
+  request<CreateAgentTokenResponse>('/api/admin/tokens', {
+    method: 'POST',
+    body: JSON.stringify({ name, scopes }),
+  });
+
+export const revokeAgentToken = (id: number) =>
+  request<{ revoked?: boolean; deleted?: boolean }>(`/api/admin/tokens/${id}`, {
+    method: 'DELETE',
   });
 
 export const listUsers = (signal?: AbortSignal) =>

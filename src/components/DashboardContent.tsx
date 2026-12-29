@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
-import { ChevronRight, Code2, Sparkles } from 'lucide-react';
+import { ChevronRight, Code2, Sparkles, UserSearch } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -27,22 +27,22 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { ProjectStatsResponse } from '../../shared/types';
-import { formatDateTime, formatNumber, platformLabel, rangeLabel } from '../lib/format';
-import { HorizontalBreakdownChart } from './dashboard/HorizontalBreakdownChart';
+import { formatDateTime, formatNumber, rangeLabel } from '../lib/format';
+import { FunnelCard } from './dashboard/FunnelCard';
 import { KpiCardsRow } from './dashboard/KpiCardsRow';
+import { RetentionCard } from './dashboard/RetentionCard';
+import { TrafficBreakdownsSection } from './dashboard/TrafficBreakdownsSection';
 
 interface DashboardContentProps {
+  projectId?: number;
   stats: ProjectStatsResponse | null;
   loading: boolean;
   readOnly?: boolean;
   onSelectCustomEvent: (eventName: string) => void;
+  onOpenUserTimeline?: () => void;
   onOpenIntegration?: () => void;
 }
-
-type TrafficTab = 'pages' | 'referers';
-type EnvTab = 'os' | 'version' | 'platform' | 'browser';
 
 const trendChartConfig = {
   pv: {
@@ -56,25 +56,24 @@ const trendChartConfig = {
 } satisfies ChartConfig;
 
 export function DashboardContent({
+  projectId,
   stats,
   loading,
   readOnly = false,
   onSelectCustomEvent,
+  onOpenUserTimeline,
   onOpenIntegration,
 }: DashboardContentProps) {
-  const [trafficTab, setTrafficTab] = useState<TrafficTab>('pages');
-  const [envTab, setEnvTab] = useState<EnvTab>('os');
-
   if (loading && !stats) {
     return (
-      <div className="space-y-6" aria-busy="true" aria-label="正在加载统计数据">
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {[0, 1, 2, 3].map((i) => (
+      <div className="flex flex-col gap-6" aria-busy="true" aria-label="正在加载统计数据">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
             <Card key={i}>
               <CardHeader className="pb-2">
                 <Skeleton className="h-3.5 w-28" />
               </CardHeader>
-              <CardContent className="space-y-2">
+              <CardContent className="flex flex-col gap-2">
                 <Skeleton className="h-8 w-24" />
                 <Skeleton className="h-3 w-36" />
               </CardContent>
@@ -95,31 +94,19 @@ export function DashboardContent({
   }
 
   const isEmpty = stats.summary.pv === 0;
-
-  const envItems =
-    envTab === 'os'
-      ? stats.osBreakdown
-      : envTab === 'version'
-        ? stats.versionBreakdown
-        : envTab === 'platform'
-          ? stats.platformBreakdown
-          : stats.browserBreakdown;
-
-  const envEmptyText =
-    envTab === 'version'
-      ? '暂无软件版本上报数据（桌面端/CLI 可在 JSON 中携带 app_version）'
-      : '当前时间范围内暂无终端分布数据';
+  const isHourly = stats.range === '24h' || stats.range === 'today' || stats.range === 'yesterday';
+  const suggestedEvents = (stats.customEvents ?? []).map((item) => item.event_name);
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       {isEmpty && !readOnly && onOpenIntegration && (
         <Card>
           <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-1">
-            <div>
+            <div className="flex flex-col gap-1">
               <h2 className="text-sm font-semibold text-foreground">等待接收第一条上报事件</h2>
-              <p className="text-xs text-muted-foreground mt-1">
-                复制一段代码接入你的博客、SaaS
-                或桌面应用，或直接在「接入指南与调试」中发送模拟测试数据。
+              <p className="text-xs text-muted-foreground">
+                通过 @litepulse/vite、/t.js 或 @litepulse/sdk
+                接入你的应用，或直接在「接入与调试」中发送模拟测试数据。
               </p>
             </div>
             <Button onClick={onOpenIntegration} size="lg" className="cursor-pointer shrink-0">
@@ -130,15 +117,22 @@ export function DashboardContent({
         </Card>
       )}
 
-      <KpiCardsRow summary={stats.summary} range={stats.range} />
+      <KpiCardsRow
+        summary={stats.summary}
+        previousSummary={stats.previous_summary}
+        onlineNow={stats.online_now}
+        bounceRate={stats.bounce_rate}
+        avgDurationMs={stats.avg_duration_ms}
+        range={stats.range}
+      />
 
       <section aria-label="趋势图表">
         <Card>
           <CardHeader>
             <CardTitle className="text-sm font-semibold">访问与触发趋势</CardTitle>
             <CardDescription className="text-xs">
-              {stats.range === '24h'
-                ? '按小时聚合最近 24 小时数据'
+              {isHourly
+                ? `按小时聚合${rangeLabel(stats.range)}数据`
                 : `按自然日聚合${rangeLabel(stats.range)}数据`}
             </CardDescription>
           </CardHeader>
@@ -199,90 +193,47 @@ export function DashboardContent({
         </Card>
       </section>
 
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader className="border-b">
-            <CardTitle className="text-sm font-semibold">内容与来源</CardTitle>
-            <CardAction>
-              <Tabs value={trafficTab} onValueChange={(v) => setTrafficTab(v as TrafficTab)}>
-                <TabsList aria-label="内容与来源维度切换">
-                  <TabsTrigger value="pages" className="text-xs px-2.5 cursor-pointer">
-                    热门页面
-                  </TabsTrigger>
-                  <TabsTrigger value="referers" className="text-xs px-2.5 cursor-pointer">
-                    流量来源
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-            </CardAction>
-          </CardHeader>
-          <CardContent className="pt-2">
-            {trafficTab === 'pages' ? (
-              <HorizontalBreakdownChart
-                items={stats.topPages}
-                emptyText="暂无页面路径数据（上报事件包含 url 时自动汇总）"
-              />
-            ) : (
-              <HorizontalBreakdownChart
-                items={stats.topReferers}
-                emptyText="暂无外部来源域名数据（已自动过滤站内自身跳转）"
-              />
-            )}
-          </CardContent>
-        </Card>
+      <TrafficBreakdownsSection stats={stats} />
 
-        <Card>
-          <CardHeader className="border-b">
-            <CardTitle className="text-sm font-semibold">终端与版本</CardTitle>
-            <CardAction>
-              <Tabs value={envTab} onValueChange={(v) => setEnvTab(v as EnvTab)}>
-                <TabsList aria-label="终端与版本维度切换">
-                  <TabsTrigger value="os" className="text-xs px-2 cursor-pointer">
-                    操作系统
-                  </TabsTrigger>
-                  <TabsTrigger value="version" className="text-xs px-2 cursor-pointer">
-                    软件版本
-                  </TabsTrigger>
-                  <TabsTrigger value="platform" className="text-xs px-2 cursor-pointer">
-                    平台
-                  </TabsTrigger>
-                  <TabsTrigger value="browser" className="text-xs px-2 cursor-pointer">
-                    浏览器
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-            </CardAction>
-          </CardHeader>
-          <CardContent className="pt-2">
-            <HorizontalBreakdownChart
-              items={envItems}
-              emptyText={envEmptyText}
-              formatName={envTab === 'platform' ? platformLabel : undefined}
-            />
-          </CardContent>
-        </Card>
-      </section>
+      {!readOnly && projectId !== undefined && (
+        <>
+          <FunnelCard projectId={projectId} range={stats.range} suggestedEvents={suggestedEvents} />
+          <RetentionCard projectId={projectId} />
+        </>
+      )}
 
       <section aria-label="自定义业务事件排行榜">
         <Card>
           <CardHeader className="border-b">
-            <CardTitle className="text-sm font-semibold">自定义业务事件排行</CardTitle>
-            <CardDescription className="text-xs">
-              点击任意事件可查看最近 20 条上报的扩展属性 (props JSON) 明细
-            </CardDescription>
+            <div className="flex flex-col gap-1">
+              <CardTitle className="text-sm font-semibold">自定义业务事件排行</CardTitle>
+              <CardDescription className="text-xs">
+                点击任意事件可查看最近 20 条上报的扩展属性 (props JSON) 明细
+              </CardDescription>
+            </div>
             <CardAction>
-              <span className="text-xs font-mono tabular-nums text-muted-foreground">
-                共 {stats.customEvents.length} 类事件
-              </span>
+              <div className="flex items-center gap-3">
+                {!readOnly && onOpenUserTimeline && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={onOpenUserTimeline}
+                    className="cursor-pointer"
+                  >
+                    <UserSearch />
+                    <span>查询用户轨迹</span>
+                  </Button>
+                )}
+                <span className="text-xs font-mono tabular-nums text-muted-foreground">
+                  共 {stats.customEvents.length} 类事件
+                </span>
+              </div>
             </CardAction>
           </CardHeader>
           <CardContent className="px-0 pb-0">
             {stats.customEvents.length === 0 ? (
-              <div className="px-5 py-12 text-center">
-                <Sparkles
-                  className="w-5 h-5 text-muted-foreground/40 mx-auto mb-2"
-                  aria-hidden="true"
-                />
+              <div className="px-5 py-12 text-center flex flex-col items-center gap-2">
+                <Sparkles className="w-5 h-5 text-muted-foreground/40" aria-hidden="true" />
                 <p className="text-sm text-muted-foreground">
                   当前时间范围内暂无自定义业务事件（例如
                   ai_chat、subscribe、generate_weekly_report）

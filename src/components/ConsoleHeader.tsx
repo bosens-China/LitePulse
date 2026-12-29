@@ -41,6 +41,7 @@ export function ConsoleHeader({
             size="icon"
             onClick={onOpenMobileSidebar}
             aria-label="打开项目列表"
+            title="打开项目列表"
             className="lg:hidden cursor-pointer"
           >
             <Menu />
@@ -60,6 +61,7 @@ export function ConsoleHeader({
             size="icon"
             onClick={onToggleTheme}
             aria-label={isDark ? '切换到浅色模式' : '切换到深色模式'}
+            title={isDark ? '切换到浅色模式' : '切换到深色模式'}
             className="cursor-pointer"
           >
             {isDark ? <Sun /> : <Moon />}
@@ -70,6 +72,8 @@ export function ConsoleHeader({
               variant="outline"
               size="default"
               onClick={onOpenSystemSettings}
+              aria-label="系统设置"
+              title="系统设置"
               className="cursor-pointer"
             >
               <Sliders />
@@ -81,6 +85,8 @@ export function ConsoleHeader({
             variant="outline"
             size="default"
             onClick={() => setLogoutConfirmOpen(true)}
+            aria-label="退出登录"
+            title="退出登录"
             className="cursor-pointer"
           >
             <LogOut />

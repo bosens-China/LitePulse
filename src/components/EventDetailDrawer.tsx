@@ -1,5 +1,6 @@
 import React from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import {
   Sheet,
   SheetContent,
@@ -8,7 +9,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import type { EventDetailItem } from '../../shared/types';
-import { formatDateTime } from '../lib/format';
+import { deviceTypeLabel, formatDateTime, formatDurationMs } from '../lib/format';
 import { CodeBlock } from './CodeBlock';
 
 interface EventDetailDrawerProps {
@@ -16,6 +17,7 @@ interface EventDetailDrawerProps {
   events: EventDetailItem[];
   loading: boolean;
   error: string | null;
+  onSelectUserId?: (userId: string) => void;
   onClose: () => void;
 }
 
@@ -24,6 +26,7 @@ export function EventDetailDrawer({
   events,
   loading,
   error,
+  onSelectUserId,
   onClose,
 }: EventDetailDrawerProps) {
   return (
@@ -37,7 +40,7 @@ export function EventDetailDrawer({
           <SheetTitle className="font-mono text-base truncate">{eventName}</SheetTitle>
         </SheetHeader>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+        <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-4">
           {loading ? (
             <div className="py-12 text-center text-sm text-muted-foreground">
               正在读取最近上报记录...
@@ -63,27 +66,67 @@ export function EventDetailDrawer({
                         <span>{item.os}</span>
                       </>
                     )}
+                    {item.arch && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{item.arch}</span>
+                      </>
+                    )}
+                    {item.device_type && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{deviceTypeLabel(item.device_type)}</span>
+                      </>
+                    )}
                     {item.app_version && (
                       <>
                         <span aria-hidden="true">·</span>
                         <span>v{item.app_version}</span>
                       </>
                     )}
+                    {typeof item.duration_ms === 'number' && item.duration_ms > 0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>停留 {formatDurationMs(item.duration_ms)}</span>
+                      </>
+                    )}
                     {item.user_id && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span className="text-primary">user: {item.user_id}</span>
+                        {onSelectUserId ? (
+                          <Button
+                            variant="link"
+                            size="xs"
+                            onClick={() => onSelectUserId(item.user_id!)}
+                            className="h-auto p-0 font-mono text-[11px] text-primary cursor-pointer"
+                            title="点击查看该用户的完整行为轨迹"
+                          >
+                            user: {item.user_id}
+                          </Button>
+                        ) : (
+                          <span className="text-primary">user: {item.user_id}</span>
+                        )}
                       </>
                     )}
                     <span aria-hidden="true">·</span>
                     <span>client: {item.client_id.slice(0, 12)}</span>
                   </div>
                 </div>
-                <div className="p-4 space-y-2.5">
-                  {(item.url || item.referer) && (
+                <div className="p-4 flex flex-col gap-2.5">
+                  {(item.url ||
+                    item.referer ||
+                    item.utm_source ||
+                    item.utm_campaign ||
+                    item.country) && (
                     <div className="text-xs font-mono text-muted-foreground flex flex-wrap gap-x-4 gap-y-1">
                       {item.url && <span>url: {item.url}</span>}
                       {item.referer && <span>referer: {item.referer}</span>}
+                      {item.utm_source && <span>utm_source: {item.utm_source}</span>}
+                      {item.utm_medium && <span>utm_medium: {item.utm_medium}</span>}
+                      {item.utm_campaign && <span>utm_campaign: {item.utm_campaign}</span>}
+                      {item.country && item.country !== 'Unknown' && (
+                        <span>country: {item.country}</span>
+                      )}
                     </div>
                   )}
                   <CodeBlock

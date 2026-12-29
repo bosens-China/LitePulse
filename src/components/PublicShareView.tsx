@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { StatsRange } from '../../shared/types';
 import { ApiError, getPublicShare, getPublicShareEventDetails } from '../lib/api';
-import { projectTypeLabel } from '../lib/format';
+import { projectTypeLabel, STATS_RANGE_OPTIONS } from '../lib/format';
 import { DashboardContent } from './DashboardContent';
 import { EventDetailDrawer } from './EventDetailDrawer';
 
@@ -18,12 +18,6 @@ interface PublicShareViewProps {
   onToggleTheme: () => void;
   onBackToConsole: () => void;
 }
-
-const RANGES: { value: StatsRange; label: string }[] = [
-  { value: '24h', label: '今日' },
-  { value: '7d', label: '近 7 天' },
-  { value: '30d', label: '近 30 天' },
-];
 
 export function PublicShareView({
   shareToken,
@@ -99,13 +93,13 @@ export function PublicShareView({
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6">
         {error ? (
           <Card>
-            <CardContent className="py-10 text-center">
+            <CardContent className="py-10 text-center flex flex-col items-center gap-3">
               <h1 className="text-base font-semibold text-foreground">无法访问该分享链接</h1>
-              <p className="text-sm text-muted-foreground mt-1.5">{error}</p>
-              <Button onClick={onBackToConsole} className="mt-5 cursor-pointer">
+              <p className="text-sm text-muted-foreground">{error}</p>
+              <Button onClick={onBackToConsole} className="mt-2 cursor-pointer">
                 返回 LitePulse 首页
               </Button>
             </CardContent>
@@ -113,22 +107,22 @@ export function PublicShareView({
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
+              <div className="flex flex-col gap-0.5">
                 <h1 className="text-lg font-semibold tracking-tight text-foreground">
                   {data?.project.name ?? '加载中...'}
                 </h1>
-                <p className="text-xs text-muted-foreground mt-0.5">
+                <p className="text-xs text-muted-foreground">
                   由 LitePulse 自托管统计系统提供实时只读数据
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Tabs value={range} onValueChange={(v) => onRangeChange(v as StatsRange)}>
                   <TabsList aria-label="时间范围切换">
-                    {RANGES.map((item) => (
+                    {STATS_RANGE_OPTIONS.map((item) => (
                       <TabsTrigger
                         key={item.value}
                         value={item.value}
-                        className="text-xs px-3 cursor-pointer"
+                        className="text-xs px-2.5 cursor-pointer"
                       >
                         {item.label}
                       </TabsTrigger>

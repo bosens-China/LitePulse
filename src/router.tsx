@@ -13,7 +13,7 @@ import { ApiError } from './lib/api';
 import { ThemeProvider } from './hooks/useTheme';
 import { ConsolePage } from './pages/ConsolePage';
 
-const VALID_RANGES = new Set<StatsRange>(['24h', '7d', '30d']);
+const VALID_RANGES = new Set<StatsRange>(['today', 'yesterday', '24h', '7d', '30d', '90d']);
 
 function parseRangeSearch(value: unknown): StatsRange | undefined {
   return typeof value === 'string' && VALID_RANGES.has(value as StatsRange)

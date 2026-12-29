@@ -10,6 +10,7 @@ import { AuthScreen } from '../components/AuthScreen';
 import { ConsoleHeader } from '../components/ConsoleHeader';
 import { CreateProjectModal } from '../components/CreateProjectModal';
 import { DashboardContent } from '../components/DashboardContent';
+import { OverviewWall } from '../components/OverviewWall';
 import { ProjectActionBar } from '../components/ProjectActionBar';
 import { ProjectSettingsModal } from '../components/ProjectSettingsModal';
 import { ShareModal } from '../components/ShareModal';
@@ -22,6 +23,7 @@ import {
   getAuthToken,
   getMe,
   getProjectEventDetails,
+  getProjectsOverview,
   getProjectStats,
   listProjects,
   setAuthToken,
@@ -33,6 +35,12 @@ const IntegrationModal = lazy(() =>
 
 const EventDetailDrawer = lazy(() =>
   import('../components/EventDetailDrawer').then((m) => ({ default: m.EventDetailDrawer }))
+);
+
+const UserTimelineDrawer = lazy(() =>
+  import('../components/dashboard/UserTimelineDrawer').then((m) => ({
+    default: m.UserTimelineDrawer,
+  }))
 );
 
 export function ConsolePage() {
@@ -49,6 +57,7 @@ export function ConsolePage() {
   const [projectSettingsOpen, setProjectSettingsOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [selectedEventName, setSelectedEventName] = useState<string | null>(null);
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
 
   const range: StatsRange = search.range ?? '7d';
 
@@ -75,11 +84,16 @@ export function ConsolePage() {
 
   const projects = projectsQuery.data?.projects ?? [];
   const selectedProjectId =
-    search.project && projects.some((p) => p.id === search.project)
-      ? search.project
-      : (projects[0]?.id ?? null);
+    search.project && projects.some((p) => p.id === search.project) ? search.project : null;
 
   const activeProject = projects.find((p) => p.id === selectedProjectId) ?? null;
+
+  const overviewQuery = useQuery({
+    queryKey: ['projects-overview'],
+    queryFn: ({ signal }) => getProjectsOverview(signal),
+    enabled: Boolean(currentUser && selectedProjectId === null),
+    placeholderData: keepPreviousData,
+  });
 
   const statsQuery = useQuery({
     queryKey: ['project-stats', selectedProjectId, range],
@@ -98,6 +112,7 @@ export function ConsolePage() {
     const unauthorized = [
       meQuery.error,
       projectsQuery.error,
+      overviewQuery.error,
       statsQuery.error,
       eventDetailsQuery.error,
     ].some((err) => err instanceof ApiError && err.status === 401);
@@ -106,12 +121,21 @@ export function ConsolePage() {
       setAuthToken(null);
       setHasToken(false);
       setSelectedEventName(null);
+      setSelectedUserId(null);
       queryClient.clear();
     }
-  }, [meQuery.error, projectsQuery.error, statsQuery.error, eventDetailsQuery.error, queryClient]);
+  }, [
+    meQuery.error,
+    projectsQuery.error,
+    overviewQuery.error,
+    statsQuery.error,
+    eventDetailsQuery.error,
+    queryClient,
+  ]);
 
   function selectProject(id: number | null) {
     setSelectedEventName(null);
+    setSelectedUserId(null);
     navigate({
       to: '/',
       search: (prev) => ({
@@ -144,6 +168,7 @@ export function ConsolePage() {
     setAuthToken(null);
     setHasToken(false);
     setSelectedEventName(null);
+    setSelectedUserId(null);
     setCreateProjectOpen(false);
     setSystemSettingsOpen(false);
     setIntegrationOpen(false);
@@ -158,20 +183,23 @@ export function ConsolePage() {
     queryClient.setQueryData<{ projects: Project[] }>(['projects'], (prev) =>
       prev ? { projects: prev.projects.map((p) => (p.id === updated.id ? updated : p)) } : prev
     );
+    queryClient.invalidateQueries({ queryKey: ['projects-overview'] });
   }
 
   function handleProjectCreated(created: Project) {
     queryClient.setQueryData<{ projects: Project[] }>(['projects'], (prev) => ({
       projects: [created, ...(prev?.projects ?? [])],
     }));
+    queryClient.invalidateQueries({ queryKey: ['projects-overview'] });
     selectProject(created.id);
   }
 
   function handleProjectDeleted(deletedId: number) {
     const nextList = projects.filter((p) => p.id !== deletedId);
     queryClient.setQueryData<{ projects: Project[] }>(['projects'], { projects: nextList });
+    queryClient.invalidateQueries({ queryKey: ['projects-overview'] });
     if (selectedProjectId === deletedId) {
-      selectProject(nextList[0]?.id ?? null);
+      selectProject(null);
     }
   }
 
@@ -199,7 +227,7 @@ export function ConsolePage() {
       <div className="min-h-screen bg-background flex items-center justify-center p-6">
         {message ? (
           <Card className="max-w-md w-full">
-            <CardContent className="py-6 text-center space-y-4">
+            <CardContent className="py-6 text-center flex flex-col items-center gap-4">
               <p className="text-sm text-destructive">{message}</p>
               <Button
                 onClick={() => {
@@ -234,6 +262,12 @@ export function ConsolePage() {
     return null;
   }
 
+  const overviewError = overviewQuery.error
+    ? overviewQuery.error instanceof ApiError
+      ? overviewQuery.error.message
+      : '项目总览加载失败'
+    : null;
+
   const statsError = statsQuery.error
     ? statsQuery.error instanceof ApiError
       ? statsQuery.error.message
@@ -260,7 +294,7 @@ export function ConsolePage() {
 
       <div className="flex-1 min-w-0 flex flex-col">
         <ConsoleHeader
-          projectName={activeProject?.name ?? null}
+          projectName={activeProject?.name ?? '全部项目总览'}
           currentUser={currentUser}
           isDark={isDark}
           onToggleTheme={toggleTheme}
@@ -269,14 +303,14 @@ export function ConsolePage() {
           onLogout={handleLogout}
         />
 
-        <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6">
           {projectsQuery.isPending && projects.length === 0 ? (
             <div className="py-20 text-center text-sm text-muted-foreground">
               正在加载项目列表...
             </div>
           ) : projectsQuery.isError && projects.length === 0 ? (
             <Card className="max-w-lg mx-auto mt-10">
-              <CardContent className="py-8 text-center space-y-4">
+              <CardContent className="py-8 text-center flex flex-col items-center gap-4">
                 <p className="text-sm text-destructive">
                   {projectsQuery.error instanceof ApiError
                     ? projectsQuery.error.message
@@ -287,24 +321,34 @@ export function ConsolePage() {
                 </Button>
               </CardContent>
             </Card>
-          ) : !activeProject ? (
+          ) : projects.length === 0 ? (
             <Card className="max-w-lg mx-auto mt-10">
-              <CardContent className="py-10 text-center">
+              <CardContent className="py-10 text-center flex flex-col items-center gap-3">
                 <h1 className="text-lg font-semibold text-foreground">创建你的第一个统计项目</h1>
-                <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
-                  支持个人博客（Web）、商业付费应用（SaaS）以及开源桌面软件/CLI
-                  工具（Desktop），开箱即用。
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  支持个人博客（网站）、商业付费应用（SaaS）以及桌面软件 / CLI 工具（桌面与
+                  CLI），开箱即用。
                 </p>
                 <Button
                   size="lg"
                   onClick={() => setCreateProjectOpen(true)}
-                  className="mt-6 cursor-pointer"
+                  className="mt-3 cursor-pointer"
                 >
                   <Plus />
                   <span>新建项目</span>
                 </Button>
               </CardContent>
             </Card>
+          ) : !activeProject ? (
+            <OverviewWall
+              items={overviewQuery.data?.items ?? []}
+              loading={overviewQuery.isPending}
+              refreshing={overviewQuery.isFetching}
+              error={overviewError}
+              onRefresh={() => overviewQuery.refetch()}
+              onSelectProject={(id) => selectProject(id)}
+              onOpenCreateProject={() => setCreateProjectOpen(true)}
+            />
           ) : (
             <>
               <ProjectActionBar
@@ -312,7 +356,15 @@ export function ConsolePage() {
                 range={range}
                 refreshing={statsQuery.isFetching}
                 onSelectRange={selectRange}
-                onRefresh={() => statsQuery.refetch()}
+                onRefresh={() => {
+                  statsQuery.refetch();
+                  queryClient.invalidateQueries({
+                    queryKey: ['project-funnel-report', activeProject.id],
+                  });
+                  queryClient.invalidateQueries({
+                    queryKey: ['project-retention', activeProject.id],
+                  });
+                }}
                 onOpenShare={() => setShareModalOpen(true)}
                 onOpenIntegration={() => setIntegrationOpen(true)}
                 onOpenSettings={() => setProjectSettingsOpen(true)}
@@ -325,9 +377,11 @@ export function ConsolePage() {
               )}
 
               <DashboardContent
+                projectId={activeProject.id}
                 stats={statsQuery.data ?? null}
                 loading={statsQuery.isPending}
                 onSelectCustomEvent={(name) => setSelectedEventName(name)}
+                onOpenUserTimeline={() => setSelectedUserId('')}
                 onOpenIntegration={() => setIntegrationOpen(true)}
               />
             </>
@@ -362,6 +416,13 @@ export function ConsolePage() {
                   queryClient.invalidateQueries({
                     queryKey: ['project-event-details', activeProject.id],
                   });
+                  queryClient.invalidateQueries({
+                    queryKey: ['project-retention', activeProject.id],
+                  });
+                  queryClient.invalidateQueries({
+                    queryKey: ['project-funnel-report', activeProject.id],
+                  });
+                  queryClient.invalidateQueries({ queryKey: ['projects-overview'] });
                 }}
               />
             </Suspense>
@@ -377,6 +438,13 @@ export function ConsolePage() {
               queryClient.invalidateQueries({
                 queryKey: ['project-event-details', activeProject.id],
               });
+              queryClient.invalidateQueries({
+                queryKey: ['project-retention', activeProject.id],
+              });
+              queryClient.invalidateQueries({
+                queryKey: ['project-funnel-report', activeProject.id],
+              });
+              queryClient.invalidateQueries({ queryKey: ['projects-overview'] });
             }}
             onDeleted={handleProjectDeleted}
           />
@@ -404,7 +472,22 @@ export function ConsolePage() {
             events={eventDetailsQuery.data?.events ?? []}
             loading={eventDetailsQuery.isPending}
             error={eventDetailsError}
+            onSelectUserId={(uid) => {
+              setSelectedEventName(null);
+              setSelectedUserId(uid);
+            }}
             onClose={() => setSelectedEventName(null)}
+          />
+        </Suspense>
+      )}
+
+      {selectedUserId !== null && activeProject && (
+        <Suspense fallback={null}>
+          <UserTimelineDrawer
+            projectId={activeProject.id}
+            userId={selectedUserId}
+            onSelectUserId={(uid) => setSelectedUserId(uid)}
+            onClose={() => setSelectedUserId(null)}
           />
         </Suspense>
       )}

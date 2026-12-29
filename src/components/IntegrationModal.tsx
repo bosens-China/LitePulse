@@ -29,13 +29,13 @@ interface IntegrationModalProps {
   onSimulated: () => void;
 }
 
-type SnippetTab = 'agent' | 'blog' | 'declarative' | 'saas' | 'desktop';
+type SnippetTab = 'agent' | 'vite' | 'script' | 'sdk' | 'saas_http';
 
 const CODE_TABS: ReadonlyArray<{ value: Exclude<SnippetTab, 'agent'>; label: string }> = [
-  { value: 'blog', label: '1. 博客 / 静态站' },
-  { value: 'declarative', label: '2. data-track 埋点' },
-  { value: 'saas', label: '3. SaaS JS/TS' },
-  { value: 'desktop', label: '4. 桌面端 / HTTP' },
+  { value: 'vite', label: '@litepulse/vite' },
+  { value: 'script', label: '/t.js 网页脚本' },
+  { value: 'sdk', label: '@litepulse/sdk' },
+  { value: 'saas_http', label: 'SaaS / HTTP API' },
 ];
 
 const SIM_CARDS: ReadonlyArray<{
@@ -49,7 +49,7 @@ const SIM_CARDS: ReadonlyArray<{
     description: (
       <>
         发送 <code className="font-mono">$pageview</code> +{' '}
-        <code className="font-mono">article_share</code>，含来源域名与文章路径
+        <code className="font-mono">article_share</code>，含 UTM 渠道、来源与停留时长
       </>
     ),
   },
@@ -59,7 +59,7 @@ const SIM_CARDS: ReadonlyArray<{
     description: (
       <>
         绑定 <code className="font-mono">user_id</code> 并上报{' '}
-        <code className="font-mono">ai_chat</code> 消耗 Token 与扩展字段
+        <code className="font-mono">ai_chat</code> 与 UTM 投放归因
       </>
     ),
   },
@@ -69,14 +69,18 @@ const SIM_CARDS: ReadonlyArray<{
     description: (
       <>
         上报 <code className="font-mono">$app_start</code> +{' '}
-        <code className="font-mono">generate_weekly_report</code> 与版本号
+        <code className="font-mono">generate_weekly_report</code>，含 arm64 架构与版本号
       </>
     ),
   },
 ];
 
-function defaultTabForProject(type: Project['type']): SnippetTab {
-  return type === 'desktop' ? 'desktop' : type === 'saas' ? 'saas' : 'blog';
+function defaultTabForProject(project: Project): SnippetTab {
+  if (project.integration_mode === 'vite') return 'vite';
+  if (project.integration_mode === 'sdk') return 'sdk';
+  if (project.integration_mode === 'script') return 'script';
+  if (project.integration_mode === 'http') return 'saas_http';
+  return project.type === 'desktop' ? 'sdk' : project.type === 'saas' ? 'vite' : 'script';
 }
 
 interface SimLog {
@@ -88,15 +92,17 @@ interface SimLog {
 }
 
 export function IntegrationModal({ open, project, onClose, onSimulated }: IntegrationModalProps) {
-  const [activeTab, setActiveTab] = useState<SnippetTab>(() => defaultTabForProject(project.type));
+  const [activeTab, setActiveTab] = useState<SnippetTab>(() => defaultTabForProject(project));
   const [copiedKey, setCopiedKey] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [simulating, setSimulating] = useState<string | null>(null);
   const [simLogs, setSimLogs] = useState<SimLog[]>([]);
 
   useEffect(() => {
-    setActiveTab(defaultTabForProject(project.type));
-  }, [project.id, project.type]);
+    setActiveTab(defaultTabForProject(project));
+    // Only reset the active tab when switching to a different project, not on stats/metadata refresh
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.id]);
 
   const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
   const snippets = useMemo(
@@ -109,23 +115,24 @@ export function IntegrationModal({ open, project, onClose, onSimulated }: Integr
         name: project.name,
         type: project.type,
         app_key: project.app_key,
+        repo: project.repo,
       }),
-    [origin, project.name, project.type, project.app_key]
+    [origin, project.name, project.type, project.app_key, project.repo]
   );
 
   const activeSnippet =
-    activeTab === 'blog'
-      ? snippets.blogScript
-      : activeTab === 'declarative'
-        ? snippets.declarativeTrack
-        : activeTab === 'saas'
-          ? snippets.saasJs
-          : snippets.desktopHttp;
+    activeTab === 'vite'
+      ? snippets.vitePlugin
+      : activeTab === 'script'
+        ? `${snippets.webScript}\n\n${snippets.declarativeTrack}`
+        : activeTab === 'sdk'
+          ? snippets.sdkSnippet
+          : `${snippets.saasJs}\n\n${snippets.rawHttp}`;
 
   const activeLanguage: Language =
-    activeTab === 'blog' || activeTab === 'declarative'
+    activeTab === 'script'
       ? 'markup'
-      : activeTab === 'saas'
+      : activeTab === 'vite' || activeTab === 'sdk'
         ? 'typescript'
         : 'javascript';
 
@@ -186,12 +193,12 @@ export function IntegrationModal({ open, project, onClose, onSimulated }: Integr
           </DialogDescription>
         </DialogHeader>
 
-        <div className="p-6 overflow-y-auto space-y-6">
+        <div className="p-6 overflow-y-auto flex flex-col gap-6">
           {/* App Key Bar */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-lg bg-muted/50 border">
-            <div>
+            <div className="flex flex-col gap-0.5">
               <div className="text-xs text-muted-foreground">对外只写标识 (app_key)</div>
-              <div className="font-mono text-sm font-semibold text-foreground mt-0.5">
+              <div className="font-mono text-sm font-semibold text-foreground">
                 {project.app_key}
               </div>
             </div>
@@ -215,8 +222,8 @@ export function IntegrationModal({ open, project, onClose, onSimulated }: Integr
             </Button>
           </div>
 
-          {/* Integration Tabs (AI Agent Skill + 4 Code Snippets) */}
-          <section className="space-y-3">
+          {/* Integration Tabs */}
+          <section className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Tabs
                 value={activeTab}
@@ -225,7 +232,7 @@ export function IntegrationModal({ open, project, onClose, onSimulated }: Integr
               >
                 <TabsList
                   aria-label="接入方式选择"
-                  className="max-w-full overflow-x-auto justify-start"
+                  className="max-w-full overflow-x-auto justify-start [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 >
                   <TabsTrigger value="agent" className="text-xs px-2.5 shrink-0 cursor-pointer">
                     <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
@@ -275,13 +282,13 @@ export function IntegrationModal({ open, project, onClose, onSimulated }: Integr
           <Separator />
 
           {/* Built-in Live Simulator */}
-          <section className="space-y-4">
-            <div>
+          <section className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1">
               <div className="flex items-center gap-2">
                 <Terminal className="size-4 text-primary" aria-hidden="true" />
                 <h3 className="text-sm font-semibold text-foreground">一键发送模拟数据测试台</h3>
               </div>
-              <p className="text-xs text-muted-foreground mt-1">
+              <p className="text-xs text-muted-foreground">
                 点击以下场景将真实调用 <code className="font-mono">POST /api/v1/ingest</code>{' '}
                 并立即刷新主看板图表。
               </p>

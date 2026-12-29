@@ -19,7 +19,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import type { Project, ProjectType } from '../../shared/types';
+import type { IntegrationMode, Project, ProjectType } from '../../shared/types';
 import {
   ApiError,
   clearProjectEvents,
@@ -38,10 +38,28 @@ interface ProjectSettingsModalProps {
 }
 
 const TYPE_LABELS: Record<ProjectType, string> = {
-  web: 'Web 博客',
+  web: '网站 / 博客',
   saas: 'SaaS 应用',
-  desktop: 'Desktop 桌面',
+  desktop: '桌面与 CLI',
 };
+
+type ModeSelectValue = 'none' | IntegrationMode;
+
+const MODE_LABELS: Record<ModeSelectValue, string> = {
+  none: '未指定',
+  script: '/t.js 网页脚本',
+  vite: '@litepulse/vite 插件',
+  sdk: '@litepulse/sdk 客户端',
+  http: 'HTTP API 直接上报',
+};
+
+function parseAllowedOriginsInput(raw: string): string[] {
+  const parts = raw
+    .split(/[\n,]+/)
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+  return Array.from(new Set(parts));
+}
 
 export function ProjectSettingsModal({
   open,
@@ -53,6 +71,14 @@ export function ProjectSettingsModal({
 }: ProjectSettingsModalProps) {
   const [name, setName] = useState(project.name);
   const [type, setType] = useState<ProjectType>(project.type);
+  const [repo, setRepo] = useState(project.repo ?? '');
+  const [homepage, setHomepage] = useState(project.homepage ?? '');
+  const [integrationMode, setIntegrationMode] = useState<ModeSelectValue>(
+    project.integration_mode ?? 'none'
+  );
+  const [allowedOriginsText, setAllowedOriginsText] = useState(
+    (project.allowed_origins ?? []).join('\n')
+  );
   const [saving, setSaving] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<
@@ -64,7 +90,19 @@ export function ProjectSettingsModal({
   useEffect(() => {
     setName(project.name);
     setType(project.type);
-  }, [project.id, project.name, project.type]);
+    setRepo(project.repo ?? '');
+    setHomepage(project.homepage ?? '');
+    setIntegrationMode(project.integration_mode ?? 'none');
+    setAllowedOriginsText((project.allowed_origins ?? []).join('\n'));
+  }, [
+    project.id,
+    project.name,
+    project.type,
+    project.repo,
+    project.homepage,
+    project.integration_mode,
+    project.allowed_origins,
+  ]);
 
   useEffect(() => {
     setConfirmAction(null);
@@ -81,9 +119,13 @@ export function ProjectSettingsModal({
       const { project: updated } = await updateProject(project.id, {
         name: name.trim(),
         type,
+        repo: repo.trim() || null,
+        homepage: homepage.trim() || null,
+        integration_mode: integrationMode === 'none' ? null : integrationMode,
+        allowed_origins: parseAllowedOriginsInput(allowedOriginsText),
       });
       onUpdated(updated);
-      setFeedback('项目基本信息已保存');
+      setFeedback('项目配置已保存');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败');
     } finally {
@@ -161,10 +203,12 @@ export function ProjectSettingsModal({
       <DialogContent className="sm:max-w-xl max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden">
         <DialogHeader className="px-6 py-4 border-b shrink-0">
           <DialogTitle>项目设置</DialogTitle>
-          <DialogDescription>管理项目基础配置、410 远程熔断开关与外部上报密钥。</DialogDescription>
+          <DialogDescription>
+            管理项目基础信息、仓库元数据、来源域名白名单、410 远程熔断与密钥。
+          </DialogDescription>
         </DialogHeader>
 
-        <div className="p-6 overflow-y-auto space-y-6">
+        <div className="p-6 overflow-y-auto flex flex-col gap-6">
           {error && (
             <Alert variant="destructive">
               <AlertDescription>{error}</AlertDescription>
@@ -176,10 +220,10 @@ export function ProjectSettingsModal({
             </Alert>
           )}
 
-          {/* Basic info */}
-          <form onSubmit={handleSaveBasic} className="space-y-4">
+          {/* Basic + V2 metadata */}
+          <form onSubmit={handleSaveBasic} className="flex flex-col gap-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="sm:col-span-2 space-y-1.5">
+              <div className="sm:col-span-2 flex flex-col gap-1.5">
                 <Label htmlFor="settings-project-name" className="text-xs text-muted-foreground">
                   项目名称
                 </Label>
@@ -193,7 +237,7 @@ export function ProjectSettingsModal({
                   className="h-9"
                 />
               </div>
-              <div className="space-y-1.5">
+              <div className="flex flex-col gap-1.5">
                 <Label htmlFor="settings-project-type" className="text-xs text-muted-foreground">
                   场景类型
                 </Label>
@@ -202,13 +246,83 @@ export function ProjectSettingsModal({
                     <SelectValue>{TYPE_LABELS[type]}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="web">Web 博客</SelectItem>
+                    <SelectItem value="web">网站 / 博客</SelectItem>
                     <SelectItem value="saas">SaaS 应用</SelectItem>
-                    <SelectItem value="desktop">Desktop 桌面</SelectItem>
+                    <SelectItem value="desktop">桌面与 CLI</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="settings-project-repo" className="text-xs text-muted-foreground">
+                  代码仓库标识 (repo，可选)
+                </Label>
+                <Input
+                  id="settings-project-repo"
+                  type="text"
+                  maxLength={255}
+                  value={repo}
+                  onChange={(e) => setRepo(e.target.value)}
+                  placeholder="例如：owner/my-app"
+                  className="h-9 font-mono text-xs"
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="settings-project-mode" className="text-xs text-muted-foreground">
+                  接入方式 (integration_mode)
+                </Label>
+                <Select
+                  value={integrationMode}
+                  onValueChange={(val) => val && setIntegrationMode(val as ModeSelectValue)}
+                >
+                  <SelectTrigger id="settings-project-mode" className="w-full h-9">
+                    <SelectValue>{MODE_LABELS[integrationMode]}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">未指定</SelectItem>
+                    <SelectItem value="vite">@litepulse/vite 插件</SelectItem>
+                    <SelectItem value="script">/t.js 网页脚本</SelectItem>
+                    <SelectItem value="sdk">@litepulse/sdk 客户端</SelectItem>
+                    <SelectItem value="http">HTTP API 直接上报</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="settings-project-homepage" className="text-xs text-muted-foreground">
+                线上主页地址 (homepage，可选)
+              </Label>
+              <Input
+                id="settings-project-homepage"
+                type="url"
+                maxLength={512}
+                value={homepage}
+                onChange={(e) => setHomepage(e.target.value)}
+                placeholder="https://example.com"
+                className="h-9 font-mono text-xs"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="settings-allowed-origins" className="text-xs text-muted-foreground">
+                允许来源域名白名单 (allowed_origins，留空不限制，每行或逗号分隔)
+              </Label>
+              <textarea
+                id="settings-allowed-origins"
+                rows={3}
+                value={allowedOriginsText}
+                onChange={(e) => setAllowedOriginsText(e.target.value)}
+                placeholder={'example.com\napp.example.com'}
+                className="w-full rounded-lg border border-input bg-transparent px-3 py-2 font-mono text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+              />
+              <span className="text-[11px] text-muted-foreground">
+                配置后仅接收匹配 Origin / Referer 的网页上报，可自动拦截 localhost 脏数据。
+              </span>
+            </div>
+
             <div className="flex justify-end">
               <Button type="submit" disabled={saving} className="cursor-pointer">
                 {saving ? '保存中...' : '保存修改'}
@@ -220,11 +334,11 @@ export function ProjectSettingsModal({
 
           {/* Kill-switch */}
           <section className="flex items-start justify-between gap-4">
-            <div>
+            <div className="flex flex-col gap-1">
               <h3 className="text-sm font-semibold text-foreground">
                 远程熔断开关（HTTP 410 Gone）
               </h3>
-              <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+              <p className="text-xs text-muted-foreground leading-relaxed">
                 当前状态：
                 <strong
                   className={
@@ -236,7 +350,7 @@ export function ProjectSettingsModal({
                   {project.status === 'active' ? ' 正常接收中' : ' 已暂停（熔断中）'}
                 </strong>
                 。暂停后采集网关将返回 <code className="font-mono">410 Gone</code>
-                ，指示前端脚本和桌面端停止继续发送请求。
+                ，指示前端脚本和客户端停止继续发送请求。
               </p>
             </div>
             <Button
@@ -266,11 +380,11 @@ export function ProjectSettingsModal({
           <Separator />
 
           {/* Reset app_key */}
-          <section className="space-y-3">
+          <section className="flex flex-col gap-3">
             <div className="flex items-start justify-between gap-4">
-              <div>
+              <div className="flex flex-col gap-1">
                 <h3 className="text-sm font-semibold text-foreground">重置上报 Key (app_key)</h3>
-                <p className="text-xs text-muted-foreground mt-1">
+                <p className="text-xs text-muted-foreground">
                   当前 Key：<code className="font-mono text-foreground">{project.app_key}</code>
                   。重置仅替换外部标识，历史事件通过内部 ID 关联不会丢失。
                 </p>
@@ -318,12 +432,12 @@ export function ProjectSettingsModal({
 
           <Separator />
 
-          {/* Danger Zone: Clear Events & Delete Project */}
-          <section className="space-y-4">
+          {/* Danger Zone */}
+          <section className="flex flex-col gap-4">
             <div className="flex items-center justify-between gap-4">
-              <div>
+              <div className="flex flex-col gap-0.5">
                 <h3 className="text-sm font-semibold text-foreground">清空统计数据</h3>
-                <p className="text-xs text-muted-foreground mt-0.5">
+                <p className="text-xs text-muted-foreground">
                   删除该项目下所有已采集的事件记录，适合清理联调测试数据。
                 </p>
               </div>
@@ -359,9 +473,9 @@ export function ProjectSettingsModal({
             </div>
 
             <div className="flex items-center justify-between gap-4 pt-3 border-t">
-              <div>
+              <div className="flex flex-col gap-0.5">
                 <h3 className="text-sm font-semibold text-destructive">删除项目</h3>
-                <p className="text-xs text-muted-foreground mt-0.5">
+                <p className="text-xs text-muted-foreground">
                   永久移除项目配置及其全部历史事件，操作不可撤销。
                 </p>
               </div>

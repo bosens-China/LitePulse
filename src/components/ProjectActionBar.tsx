@@ -1,15 +1,9 @@
 import React from 'react';
-import { Code2, RefreshCw, Settings, Share2 } from 'lucide-react';
+import { Code2, GitBranch, RefreshCw, Settings, Share2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { Project, StatsRange } from '../../shared/types';
-import { projectTypeLabel } from '../lib/format';
-
-const RANGES: { value: StatsRange; label: string }[] = [
-  { value: '24h', label: '今日' },
-  { value: '7d', label: '近 7 天' },
-  { value: '30d', label: '近 30 天' },
-];
+import { integrationModeLabel, projectTypeLabel, STATS_RANGE_OPTIONS } from '../lib/format';
 
 interface ProjectActionBarProps {
   project: Project;
@@ -33,33 +27,51 @@ export function ProjectActionBar({
   onOpenSettings,
 }: ProjectActionBarProps) {
   return (
-    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-      <div className="min-w-0">
+    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="min-w-0 flex flex-col gap-1">
         <div className="flex items-center gap-2.5 flex-wrap">
           <h1 className="text-xl font-semibold tracking-tight text-foreground truncate">
             {project.name}
           </h1>
+          {project.repo && (
+            <span className="inline-flex items-center gap-1 rounded-md border bg-muted/60 px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
+              <GitBranch className="size-3" aria-hidden="true" />
+              <span>{project.repo}</span>
+            </span>
+          )}
           {project.status === 'suspended' && (
             <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
               · 已暂停接收 (410 熔断)
             </span>
           )}
         </div>
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <span>{projectTypeLabel(project.type)} 项目</span>
           <span aria-hidden="true">·</span>
           <span className="font-mono">{project.app_key}</span>
+          {project.integration_mode && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono">{integrationModeLabel(project.integration_mode)}</span>
+            </>
+          )}
+          {project.sdk_version && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono">v{project.sdk_version}</span>
+            </>
+          )}
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <Tabs value={range} onValueChange={(v) => onSelectRange(v as StatsRange)}>
           <TabsList aria-label="统计时间范围">
-            {RANGES.map((item) => (
+            {STATS_RANGE_OPTIONS.map((item) => (
               <TabsTrigger
                 key={item.value}
                 value={item.value}
-                className="text-xs px-3 cursor-pointer"
+                className="text-xs px-2.5 cursor-pointer"
               >
                 {item.label}
               </TabsTrigger>
@@ -79,7 +91,7 @@ export function ProjectActionBar({
 
         <Button variant="outline" size="default" onClick={onOpenShare} className="cursor-pointer">
           <Share2 />
-          <span>公开分享链接</span>
+          <span>公开分享</span>
         </Button>
 
         <Button
@@ -89,7 +101,7 @@ export function ProjectActionBar({
           className="cursor-pointer"
         >
           <Code2 />
-          <span>接入指南与调试</span>
+          <span>接入与调试</span>
         </Button>
 
         <Button
@@ -99,7 +111,7 @@ export function ProjectActionBar({
           className="cursor-pointer"
         >
           <Settings />
-          <span>项目设置</span>
+          <span>设置</span>
         </Button>
       </div>
     </div>
