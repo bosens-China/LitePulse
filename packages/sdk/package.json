@@ -1,6 +1,6 @@
 {
   "name": "@litepulse/sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Zero-dependency LitePulse telemetry SDK for Node.js CLIs, Electron, servers, SSR frameworks, browsers, and Chrome Extension MV3 Service Workers",
   "license": "MIT",
   "type": "module",
