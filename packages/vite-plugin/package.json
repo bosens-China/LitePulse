@@ -1,6 +1,6 @@
 {
   "name": "@litepulse/vite",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Zero-dependency Vite plugin and Astro integration that injects LitePulse analytics at build time",
   "license": "MIT",
   "type": "module",
