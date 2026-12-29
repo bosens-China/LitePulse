@@ -24,6 +24,9 @@ async function startServer() {
 
       app.use('*', serveStatic({ root: staticRoot }));
       app.get('*', (c) => {
+        if (/\.[a-zA-Z0-9]{1,8}$/.test(c.req.path)) {
+          return c.text('Not found', 404);
+        }
         if (!indexHtml) {
           return c.text('Frontend build not found', 404);
         }

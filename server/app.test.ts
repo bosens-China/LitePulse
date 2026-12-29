@@ -39,6 +39,10 @@ describe('Hono API integration', () => {
     expect(spec.paths['/t.d.ts']).toBeDefined();
     expect(spec.paths['/skill.md']).toBeDefined();
     expect(spec.paths['/agentweave-dist.tar.gz']).toBeUndefined();
+    const queryOp = spec.paths['/api/v1/projects/{id}/query'] as
+      | { post?: { requestBody?: { content?: Record<string, unknown> } } }
+      | undefined;
+    expect(queryOp?.post?.requestBody?.content?.['application/json']).toBeDefined();
 
     const docsRes = await app.request('/api/docs');
     expect(docsRes.status).toBe(200);

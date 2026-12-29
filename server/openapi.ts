@@ -189,6 +189,56 @@ export const openApiSpec = {
         security: [{ bearerAuth: [] }],
         summary:
           'Generic read-only aggregation query by event_name, range, group_by (built-in column or props.<key>), and metrics',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['metrics'],
+                properties: {
+                  event_name: {
+                    type: 'string',
+                    description: 'Optional event name filter (e.g. payment_succeeded, cmd_run)',
+                    example: 'payment_succeeded',
+                  },
+                  range: {
+                    type: 'string',
+                    enum: ['today', 'yesterday', '24h', '7d', '30d', '90d'],
+                    default: '7d',
+                  },
+                  tz: {
+                    type: 'integer',
+                    description: 'Client timezone offset in minutes (e.g. 480 for UTC+8)',
+                    default: 0,
+                  },
+                  group_by: {
+                    type: 'string',
+                    description:
+                      'Optional built-in column (event_name, platform, utm_source, utm_medium, utm_campaign, country, os, browser, arch, device_type, app_version, url, referer) or props.<key> matching ^[a-zA-Z0-9_]+$',
+                    example: 'props.plan',
+                  },
+                  metrics: {
+                    type: 'array',
+                    minItems: 1,
+                    maxItems: 6,
+                    items: {
+                      type: 'string',
+                      description: 'count | unique_users | sum:props.<key> | avg:props.<key>',
+                    },
+                    example: ['count', 'unique_users', 'sum:props.amount', 'avg:props.amount'],
+                  },
+                  limit: {
+                    type: 'integer',
+                    minimum: 1,
+                    maximum: 100,
+                    default: 20,
+                  },
+                },
+              },
+            },
+          },
+        },
         responses: {
           '200': { description: 'Aggregated query rows' },
           '400': { description: 'Invalid query parameter or disallowed prop key' },
