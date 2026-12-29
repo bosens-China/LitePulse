@@ -1,12 +1,22 @@
 import { Hono } from 'hono';
-import { createUserSchema, formatZodError, updateSettingsSchema } from '../../shared/schemas.ts';
 import {
+  createAgentTokenSchema,
+  createUserSchema,
+  formatZodError,
+  updateSettingsSchema,
+} from '../../shared/schemas.ts';
+import {
+  cleanupExpiredEvents,
+  createAgentToken,
   createUser,
   deleteUserById,
   findUserById,
   findUserByUsername,
+  getRetentionDays,
   getSetting,
+  listAgentTokens,
   listUsers,
+  revokeAgentToken,
   setSetting,
 } from '../db.ts';
 import { requireAdmin, requireAuth } from '../middleware/auth.ts';
@@ -20,6 +30,7 @@ adminRouter.use('*', requireAuth, requireAdmin);
 adminRouter.get('/settings', (c) => {
   return c.json({
     allow_registration: getSetting('allow_registration') === 'true',
+    retention_days: getRetentionDays(),
   });
 });
 
@@ -29,8 +40,58 @@ adminRouter.patch('/settings', async (c) => {
   if (!parsed.success) {
     return c.json({ error: formatZodError(parsed.error) }, 400);
   }
-  setSetting('allow_registration', parsed.data.allow_registration ? 'true' : 'false');
-  return c.json({ allow_registration: parsed.data.allow_registration });
+
+  if (parsed.data.allow_registration !== undefined) {
+    setSetting('allow_registration', parsed.data.allow_registration ? 'true' : 'false');
+  }
+  if (parsed.data.retention_days !== undefined) {
+    setSetting('retention_days', String(parsed.data.retention_days));
+  }
+
+  return c.json({
+    allow_registration: getSetting('allow_registration') === 'true',
+    retention_days: getRetentionDays(),
+  });
+});
+
+adminRouter.post('/retention/cleanup', (c) => {
+  const result = cleanupExpiredEvents();
+  return c.json({
+    deleted: result.deleted,
+    retention_days: result.retentionDays,
+    cutoff_ms: result.cutoffMs,
+  });
+});
+
+adminRouter.get('/tokens', (c) => {
+  return c.json({ tokens: listAgentTokens() });
+});
+
+adminRouter.post('/tokens', async (c) => {
+  const body = await readJsonBody(c);
+  const parsed = createAgentTokenSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: formatZodError(parsed.error) }, 400);
+  }
+
+  const created = createAgentToken({
+    userId: c.get('authUser').id,
+    name: parsed.data.name,
+    scopes: parsed.data.scopes,
+  });
+  return c.json(created, 201);
+});
+
+adminRouter.delete('/tokens/:id', (c) => {
+  const id = Number(c.req.param('id'));
+  if (!Number.isInteger(id) || id <= 0) {
+    return c.json({ error: '无效的 Token ID' }, 400);
+  }
+  const revoked = revokeAgentToken(id);
+  if (!revoked) {
+    return c.json({ error: 'Token 不存在' }, 404);
+  }
+  return c.json({ revoked: true, token: revoked });
 });
 
 adminRouter.get('/users', (c) => {

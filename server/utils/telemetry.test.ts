@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  classifyReferer,
   cleanReferer,
   computeClientId,
+  detectDeviceType,
   isBotUserAgent,
+  isOriginAllowed,
+  normalizeArch,
   normalizeIngestPayload,
   normalizeUrlPath,
   parseUserAgent,
@@ -162,5 +166,58 @@ describe('telemetry utilities', () => {
     expect(batch.items[0].app_version).toBe('1.2.0');
     expect(batch.items[1].event_name).toBe('export_report');
     expect(batch.items[1].props).toEqual({ format: 'markdown' });
+  });
+
+  it('classifies referers, detects device types, normalizes arch/UTM, and checks allowed_origins', () => {
+    expect(classifyReferer(null)).toBe('direct');
+    expect(classifyReferer('chatgpt.com')).toBe('ai');
+    expect(classifyReferer('claude.ai')).toBe('ai');
+    expect(classifyReferer('google.com')).toBe('search');
+    expect(classifyReferer('github.com')).toBe('social_community');
+    expect(classifyReferer('news.ycombinator.com')).toBe('social_community');
+    expect(classifyReferer('indieblog.example')).toBe('referral');
+
+    expect(
+      detectDeviceType(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) Mobile Safari/604.1',
+        'web'
+      )
+    ).toBe('mobile');
+    expect(detectDeviceType('Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)', 'web')).toBe('tablet');
+    expect(
+      detectDeviceType('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/126.0', 'web')
+    ).toBe('desktop');
+
+    expect(normalizeArch('x86_64')).toBe('x64');
+    expect(normalizeArch('aarch64')).toBe('arm64');
+    expect(normalizeArch('arm64')).toBe('arm64');
+
+    expect(isOriginAllowed('https://app.example.com', undefined, ['https://app.example.com'])).toBe(
+      true
+    );
+    expect(isOriginAllowed('http://localhost:5173', undefined, ['https://app.example.com'])).toBe(
+      false
+    );
+    expect(isOriginAllowed('https://sub.example.com', undefined, ['*.example.com'])).toBe(true);
+    expect(isOriginAllowed('https://evil-example.com', undefined, ['*.example.com'])).toBe(false);
+
+    const withUtm = normalizeIngestPayload({
+      app_key: 'lp_0123456789abcdef',
+      event: '$pageview',
+      url: 'https://example.com/landing?utm_source=v2ex&utm_medium=post&utm_campaign=launch',
+      arch: 'x86_64',
+      duration_ms: 4200,
+      session_id: 's_abc123',
+      sdk_version: '0.2.0',
+    });
+    expect(withUtm.items[0]).toMatchObject({
+      utm_source: 'v2ex',
+      utm_medium: 'post',
+      utm_campaign: 'launch',
+      arch: 'x64',
+      duration_ms: 4200,
+      session_id: 's_abc123',
+      sdk_version: '0.2.0',
+    });
   });
 });

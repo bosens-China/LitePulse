@@ -1,10 +1,11 @@
 import crypto from 'node:crypto';
-import type { EventPlatform } from '../../shared/types.ts';
+import type { DeviceType, EventPlatform, RefererCategory } from '../../shared/types.ts';
 
 const BOT_UA_REGEX =
   /bot|crawler|spider|slurp|mediapartners|headless|lighthouse|phantomjs|puppeteer|playwright|selenium|curl\/|wget\/|python-requests|python-urllib|go-http-client|axios\/|node-fetch|scrapy|ahrefs|semrush|bingpreview|facebookexternalhit|twitterbot|discordbot|bytespider/i;
 
 const VALID_PLATFORMS = new Set<EventPlatform>(['web', 'desktop', 'cli', 'server']);
+const VALID_DEVICE_TYPES = new Set<DeviceType>(['desktop', 'mobile', 'tablet', 'other']);
 
 const RESERVED_TOP_LEVEL_FIELDS = new Set([
   'app_key',
@@ -15,18 +16,99 @@ const RESERVED_TOP_LEVEL_FIELDS = new Set([
   'user_id',
   'platform',
   'app_version',
+  'sdk_version',
   'os',
   'browser',
+  'arch',
+  'device_type',
   'country',
   'url',
   'path',
   'referer',
   'referrer',
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'duration_ms',
+  'session_id',
   'props',
   'properties',
   'timestamp',
   'created_at',
   'host',
+]);
+
+const AI_REFERER_HOSTS = new Set([
+  'chatgpt.com',
+  'chat.openai.com',
+  'openai.com',
+  'claude.ai',
+  'anthropic.com',
+  'perplexity.ai',
+  'gemini.google.com',
+  'copilot.microsoft.com',
+  'deepseek.com',
+  'chat.deepseek.com',
+  'kimi.moonshot.cn',
+  'poe.com',
+  'phind.com',
+  'you.com',
+  'grok.com',
+  'x.ai',
+  'doubao.com',
+  'yuanbao.tencent.com',
+]);
+
+const SEARCH_REFERER_PATTERNS = [
+  /(^|\.)google\.[a-z.]+$/i,
+  /(^|\.)bing\.com$/i,
+  /(^|\.)baidu\.com$/i,
+  /(^|\.)duckduckgo\.com$/i,
+  /(^|\.)yahoo\.com$/i,
+  /(^|\.)yandex\.[a-z.]+$/i,
+  /(^|\.)sogou\.com$/i,
+  /(^|\.)so\.com$/i,
+  /(^|\.)ecosia\.org$/i,
+  /(^|\.)search\.brave\.com$/i,
+  /(^|\.)kagi\.com$/i,
+  /(^|\.)startpage\.com$/i,
+];
+
+const SOCIAL_COMMUNITY_HOSTS = new Set([
+  'github.com',
+  'gist.github.com',
+  'news.ycombinator.com',
+  'reddit.com',
+  'old.reddit.com',
+  'x.com',
+  'twitter.com',
+  't.co',
+  'v2ex.com',
+  'juejin.cn',
+  'zhihu.com',
+  'link.zhihu.com',
+  'weibo.com',
+  'xiaohongshu.com',
+  'bilibili.com',
+  'youtube.com',
+  'youtu.be',
+  'linkedin.com',
+  'facebook.com',
+  'instagram.com',
+  'threads.net',
+  'mastodon.social',
+  'bsky.app',
+  'producthunt.com',
+  'dev.to',
+  'medium.com',
+  'substack.com',
+  'discord.com',
+  't.me',
+  'telegram.org',
+  'mp.weixin.qq.com',
+  'linux.do',
+  'lobste.rs',
+  'hackernews.com',
 ]);
 
 export interface NormalizedEventInput {
@@ -35,11 +117,19 @@ export interface NormalizedEventInput {
   user_id: string | null;
   platform: EventPlatform;
   app_version: string | null;
+  sdk_version: string | null;
   os: string | null;
   browser: string | null;
+  arch: string | null;
+  device_type: DeviceType | null;
   country: string | null;
   url: string | null;
   referer: string | null;
+  utm_source: string | null;
+  utm_medium: string | null;
+  utm_campaign: string | null;
+  duration_ms: number | null;
+  session_id: string | null;
   host: string | null;
   props: Record<string, unknown>;
   created_at: number;
@@ -115,6 +205,128 @@ export function parseUserAgent(
   return { os, browser };
 }
 
+export function detectDeviceType(
+  ua: string | undefined | null,
+  platform: EventPlatform = 'web'
+): DeviceType {
+  const text = ua ?? '';
+  if (platform === 'desktop' || platform === 'cli') {
+    return 'desktop';
+  }
+  if (platform === 'server') {
+    return 'other';
+  }
+  if (/ipad|tablet|playbook|silk/i.test(text) || (/android/i.test(text) && !/mobile/i.test(text))) {
+    return 'tablet';
+  }
+  if (/iphone|ipod|android.*mobile|mobile|blackberry|iemobile|opera mini/i.test(text)) {
+    return 'mobile';
+  }
+  const { os } = parseUserAgent(text, platform);
+  if (
+    os === 'macOS' ||
+    os === 'Windows' ||
+    os === 'Linux' ||
+    /chrome|firefox|safari|edg/i.test(text)
+  ) {
+    return 'desktop';
+  }
+  return 'other';
+}
+
+export function classifyReferer(referer: string | null | undefined): RefererCategory {
+  if (!referer || !referer.trim()) {
+    return 'direct';
+  }
+  const host = referer
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, '');
+  if (!host) {
+    return 'direct';
+  }
+  if (AI_REFERER_HOSTS.has(host)) {
+    return 'ai';
+  }
+  for (const pattern of SEARCH_REFERER_PATTERNS) {
+    if (pattern.test(host)) {
+      return 'search';
+    }
+  }
+  if (SOCIAL_COMMUNITY_HOSTS.has(host)) {
+    return 'social_community';
+  }
+  for (const socialHost of SOCIAL_COMMUNITY_HOSTS) {
+    if (host.endsWith(`.${socialHost}`)) {
+      return 'social_community';
+    }
+  }
+  return 'referral';
+}
+
+export function isOriginAllowed(
+  originHeader: string | undefined | null,
+  refererHeader: string | undefined | null,
+  allowedOrigins: string[]
+): boolean {
+  if (!allowedOrigins || allowedOrigins.length === 0) {
+    return true;
+  }
+
+  const candidateRaw = originHeader?.trim() || refererHeader?.trim() || '';
+  if (!candidateRaw) {
+    return false;
+  }
+
+  let parsedCandidate: URL;
+  try {
+    parsedCandidate = new URL(candidateRaw);
+  } catch {
+    return false;
+  }
+
+  const candidateOrigin = parsedCandidate.origin.toLowerCase();
+  const candidateHost = parsedCandidate.hostname.toLowerCase();
+
+  for (const rawAllowed of allowedOrigins) {
+    const rule = rawAllowed.trim().toLowerCase();
+    if (!rule) continue;
+
+    if (rule === '*') {
+      return true;
+    }
+
+    // Full origin rule (e.g. https://app.example.com or http://localhost:3000)
+    if (rule.startsWith('http://') || rule.startsWith('https://')) {
+      try {
+        const parsedRule = new URL(rule);
+        if (parsedRule.origin.toLowerCase() === candidateOrigin) {
+          return true;
+        }
+      } catch {
+        // Ignore malformed rule
+      }
+      continue;
+    }
+
+    // Wildcard subdomain rule (e.g. *.example.com)
+    if (rule.startsWith('*.')) {
+      const suffix = rule.slice(2);
+      if (suffix && (candidateHost === suffix || candidateHost.endsWith(`.${suffix}`))) {
+        return true;
+      }
+      continue;
+    }
+
+    // Plain hostname rule (e.g. example.com)
+    if (candidateHost === rule) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export function normalizePlatform(raw: unknown): EventPlatform {
   if (typeof raw === 'string') {
     const lower = raw.trim().toLowerCase() as EventPlatform;
@@ -123,6 +335,67 @@ export function normalizePlatform(raw: unknown): EventPlatform {
     }
   }
   return 'web';
+}
+
+export function normalizeDeviceType(raw: unknown): DeviceType | null {
+  if (typeof raw !== 'string') {
+    return null;
+  }
+  const lower = raw.trim().toLowerCase() as DeviceType;
+  return VALID_DEVICE_TYPES.has(lower) ? lower : null;
+}
+
+export function normalizeArch(raw: unknown): string | null {
+  if (typeof raw !== 'string') {
+    return null;
+  }
+  const lower = raw.trim().toLowerCase();
+  if (!lower) {
+    return null;
+  }
+  if (lower === 'x86_64' || lower === 'amd64') return 'x64';
+  if (lower === 'aarch64') return 'arm64';
+  return lower.slice(0, 32);
+}
+
+export function normalizeDurationMs(raw: unknown): number | null {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+    return null;
+  }
+  const rounded = Math.round(raw);
+  if (rounded <= 0 || rounded > 86_400_000) {
+    return null;
+  }
+  return rounded;
+}
+
+function extractUtmFromRawUrl(rawUrl: unknown): {
+  utm_source: string | null;
+  utm_medium: string | null;
+  utm_campaign: string | null;
+} {
+  if (typeof rawUrl !== 'string' || !rawUrl.includes('?')) {
+    return { utm_source: null, utm_medium: null, utm_campaign: null };
+  }
+  try {
+    const parsed = /^https?:\/\//i.test(rawUrl.trim())
+      ? new URL(rawUrl.trim())
+      : new URL(
+          rawUrl.trim().startsWith('/') ? rawUrl.trim() : `/${rawUrl.trim()}`,
+          'https://local.invalid'
+        );
+    const getParam = (name: string) => {
+      const val = parsed.searchParams.get(name)?.trim();
+      return val ? val.slice(0, 128) : null;
+    };
+    return {
+      utm_source: getParam('utm_source'),
+      utm_medium: getParam('utm_medium'),
+      utm_campaign: getParam('utm_campaign'),
+    };
+  } catch {
+    return { utm_source: null, utm_medium: null, utm_campaign: null };
+  }
 }
 
 export function normalizeUrlPath(rawUrl: unknown): { path: string | null; host: string | null } {
@@ -238,7 +511,9 @@ function normalizeSingleItem(
   }
 
   const platform = normalizePlatform(mergedTop.platform);
-  const { path: urlPath, host: urlHost } = normalizeUrlPath(mergedTop.url ?? mergedTop.path);
+  const rawUrlValue = mergedTop.url ?? mergedTop.path;
+  const { path: urlPath, host: urlHost } = normalizeUrlPath(rawUrlValue);
+  const urlUtm = extractUtmFromRawUrl(rawUrlValue);
   const explicitHost = asCleanString(mergedTop.host, 255);
   const ownHost = explicitHost || urlHost;
 
@@ -271,11 +546,19 @@ function normalizeSingleItem(
     user_id: asCleanString(mergedTop.user_id, 128),
     platform,
     app_version: asCleanString(mergedTop.app_version, 64),
+    sdk_version: asCleanString(mergedTop.sdk_version ?? baseProps.sdk_version, 64),
     os: asCleanString(mergedTop.os, 64),
     browser: asCleanString(mergedTop.browser, 64),
+    arch: normalizeArch(mergedTop.arch),
+    device_type: normalizeDeviceType(mergedTop.device_type),
     country: asCleanString(mergedTop.country, 32),
     url: urlPath,
     referer: cleanReferer(mergedTop.referer ?? mergedTop.referrer, ownHost),
+    utm_source: asCleanString(mergedTop.utm_source, 128) ?? urlUtm.utm_source,
+    utm_medium: asCleanString(mergedTop.utm_medium, 128) ?? urlUtm.utm_medium,
+    utm_campaign: asCleanString(mergedTop.utm_campaign, 128) ?? urlUtm.utm_campaign,
+    duration_ms: normalizeDurationMs(mergedTop.duration_ms),
+    session_id: asCleanString(mergedTop.session_id, 128),
     host: ownHost,
     props: baseProps,
     created_at: createdAt,

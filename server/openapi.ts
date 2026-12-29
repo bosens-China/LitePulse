@@ -2,16 +2,16 @@ export const openApiSpec = {
   openapi: '3.1.0',
   info: {
     title: 'LitePulse Analytics API',
-    version: '0.1.0',
+    version: '0.2.0',
     description:
-      'Self-hosted lightweight analytics & telemetry API for Web blogs, SaaS apps, and Desktop/CLI tools.',
+      'AI-Agent-First self-hosted analytics & growth telemetry API for Web blogs, commercial SaaS apps, and Desktop/CLI tools. Supports both user JWT and scoped Agent API Tokens (lp_pat_*).',
   },
   components: {
     securitySchemes: {
       bearerAuth: {
         type: 'http',
         scheme: 'bearer',
-        bearerFormat: 'JWT',
+        bearerFormat: 'JWT or lp_pat_<token>',
       },
     },
   },
@@ -26,7 +26,8 @@ export const openApiSpec = {
     '/t.js': {
       get: {
         tags: ['Ingestion'],
-        summary: 'Zero-dependency browser tracker script (IIFE)',
+        summary:
+          'Zero-dependency browser tracker script (IIFE) with UTM extraction, session_id, stay duration, and optional error tracking',
         responses: { '200': { description: 'JavaScript tracker bundle' } },
       },
     },
@@ -45,20 +46,11 @@ export const openApiSpec = {
         responses: { '200': { description: 'Markdown skill documentation' } },
       },
     },
-    '/agentweave-dist.tar.gz': {
-      get: {
-        tags: ['Agent Integration'],
-        summary: 'Prebuilt AgentWeave multi-platform plugin archive for `npx @agentweave/install`',
-        responses: {
-          '200': { description: 'Gzipped AgentWeave release archive' },
-          '404': { description: 'Plugin archive not built yet (`pnpm run build:plugin`)' },
-        },
-      },
-    },
     '/api/v1/ingest': {
       post: {
         tags: ['Ingestion'],
-        summary: 'Ingest single or batch telemetry events (Postel-compliant)',
+        summary:
+          'Ingest single or batch telemetry events (event-count rate-limited, optional web allowed_origins filtering, UTM/arch/duration_ms extraction)',
         requestBody: {
           required: true,
           content: {
@@ -70,6 +62,14 @@ export const openApiSpec = {
                   app_key: { type: 'string', example: 'lp_0123456789abcdef' },
                   event: { type: 'string', example: '$pageview' },
                   events: { type: 'array', items: { type: 'object' } },
+                  utm_source: { type: 'string' },
+                  utm_medium: { type: 'string' },
+                  utm_campaign: { type: 'string' },
+                  arch: { type: 'string', example: 'arm64' },
+                  device_type: { type: 'string', enum: ['desktop', 'mobile', 'tablet', 'other'] },
+                  duration_ms: { type: 'integer' },
+                  session_id: { type: 'string' },
+                  sdk_version: { type: 'string' },
                 },
               },
             },
@@ -81,7 +81,7 @@ export const openApiSpec = {
           '404': { description: 'Unknown app_key' },
           '410': { description: 'Project telemetry suspended (Kill-Switch)' },
           '413': { description: 'Payload exceeds 1MB' },
-          '429': { description: 'Rate limit exceeded' },
+          '429': { description: 'Event-count or per-project burst rate limit exceeded' },
         },
       },
     },
@@ -143,15 +143,70 @@ export const openApiSpec = {
       post: {
         tags: ['Projects'],
         security: [{ bearerAuth: [] }],
-        summary: 'Create a new project',
+        summary: 'Create a new project with optional V2 metadata',
         responses: { '201': { description: 'Project created' } },
       },
     },
+    '/api/projects/overview': {
+      get: {
+        tags: ['Projects', 'Agent API'],
+        security: [{ bearerAuth: [] }],
+        summary:
+          'Multi-project overview wall (today/yesterday UV & PV, delta %, 7d sparkline, 5m online, health status)',
+        responses: { '200': { description: 'Overview wall payload' } },
+      },
+    },
+    '/api/v1/projects/overview': {
+      get: {
+        tags: ['Agent API'],
+        security: [{ bearerAuth: [] }],
+        summary: 'Alias for GET /api/projects/overview',
+        responses: { '200': { description: 'Overview wall payload' } },
+      },
+    },
+    '/api/v1/projects/ensure': {
+      post: {
+        tags: ['Agent API'],
+        security: [{ bearerAuth: [] }],
+        summary: 'Idempotently find-or-create a project by repo (or name)',
+        responses: {
+          '200': { description: 'Existing project returned (created: false)' },
+          '201': { description: 'New project created (created: true)' },
+        },
+      },
+    },
+    '/api/v1/projects/{id}/verify': {
+      get: {
+        tags: ['Agent API'],
+        security: [{ bearerAuth: [] }],
+        summary: 'Verify recent event ingestion within window_minutes for Agent self-check',
+        responses: { '200': { description: 'Verification report' } },
+      },
+    },
+    '/api/v1/projects/{id}/query': {
+      post: {
+        tags: ['Agent API'],
+        security: [{ bearerAuth: [] }],
+        summary:
+          'Generic read-only aggregation query by event_name, range, group_by (built-in column or props.<key>), and metrics',
+        responses: {
+          '200': { description: 'Aggregated query rows' },
+          '400': { description: 'Invalid query parameter or disallowed prop key' },
+        },
+      },
+    },
     '/api/projects/{id}': {
+      get: {
+        tags: ['Projects'],
+        security: [{ bearerAuth: [] }],
+        summary: 'Get a single project by ID',
+        responses: { '200': { description: 'Project details' } },
+      },
       patch: {
         tags: ['Projects'],
         security: [{ bearerAuth: [] }],
-        summary: 'Update project name, type, or active/suspended status',
+        summary:
+          'Update project name, type, status, repo, homepage, allowed_origins, integration_mode, or sdk_version',
         responses: { '200': { description: 'Project updated' } },
       },
       delete: {
@@ -189,7 +244,8 @@ export const openApiSpec = {
       get: {
         tags: ['Projects'],
         security: [{ bearerAuth: [] }],
-        summary: 'Query aggregated project analytics (range=24h|7d|30d, tz=minutes)',
+        summary:
+          'Query aggregated project analytics (range=today|yesterday|24h|7d|30d|90d, tz=minutes) including V2 breakdowns',
         responses: { '200': { description: 'Aggregated dashboard statistics' } },
       },
     },
@@ -199,6 +255,59 @@ export const openApiSpec = {
         security: [{ bearerAuth: [] }],
         summary: 'Inspect latest 20 records for a custom event',
         responses: { '200': { description: 'Recent event details with props JSON' } },
+      },
+    },
+    '/api/projects/{id}/funnels': {
+      get: {
+        tags: ['Funnels'],
+        security: [{ bearerAuth: [] }],
+        summary: 'List configured conversion funnels for a project',
+        responses: { '200': { description: 'Funnel list' } },
+      },
+      post: {
+        tags: ['Funnels'],
+        security: [{ bearerAuth: [] }],
+        summary: 'Create a 3-6 step ordered conversion funnel',
+        responses: { '201': { description: 'Funnel created' } },
+      },
+    },
+    '/api/projects/{id}/funnels/{funnelId}': {
+      put: {
+        tags: ['Funnels'],
+        security: [{ bearerAuth: [] }],
+        summary: 'Update a conversion funnel',
+        responses: { '200': { description: 'Funnel updated' } },
+      },
+      delete: {
+        tags: ['Funnels'],
+        security: [{ bearerAuth: [] }],
+        summary: 'Delete a conversion funnel',
+        responses: { '200': { description: 'Funnel deleted' } },
+      },
+    },
+    '/api/projects/{id}/funnels/{funnelId}/report': {
+      get: {
+        tags: ['Funnels'],
+        security: [{ bearerAuth: [] }],
+        summary: 'Compute ordered step conversion and drop-off report for a funnel',
+        responses: { '200': { description: 'Funnel report' } },
+      },
+    },
+    '/api/projects/{id}/retention': {
+      get: {
+        tags: ['Retention'],
+        security: [{ bearerAuth: [] }],
+        summary:
+          'Query DAU/WAU/MAU, stickiness, and Day 1/7/30 cohort retention matrix (days=7|14|30)',
+        responses: { '200': { description: 'Retention report' } },
+      },
+    },
+    '/api/projects/{id}/users/{userId}/timeline': {
+      get: {
+        tags: ['Users'],
+        security: [{ bearerAuth: [] }],
+        summary: 'Get chronological event timeline for a specific user_id',
+        responses: { '200': { description: 'User timeline' } },
       },
     },
     '/api/public/share/{shareToken}': {
@@ -225,14 +334,44 @@ export const openApiSpec = {
       get: {
         tags: ['Admin'],
         security: [{ bearerAuth: [] }],
-        summary: 'Read instance registration settings',
+        summary: 'Read instance registration and data retention settings',
         responses: { '200': { description: 'Settings' } },
       },
       patch: {
         tags: ['Admin'],
         security: [{ bearerAuth: [] }],
-        summary: 'Toggle public registration',
+        summary: 'Update public registration toggle and/or event retention_days',
         responses: { '200': { description: 'Updated settings' } },
+      },
+    },
+    '/api/admin/retention/cleanup': {
+      post: {
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        summary: 'Trigger immediate cleanup of expired events beyond retention_days',
+        responses: { '200': { description: 'Cleanup result' } },
+      },
+    },
+    '/api/admin/tokens': {
+      get: {
+        tags: ['Admin', 'Agent API'],
+        security: [{ bearerAuth: [] }],
+        summary: 'List all Agent API tokens (never exposes plaintext secrets)',
+        responses: { '200': { description: 'Agent tokens list' } },
+      },
+      post: {
+        tags: ['Admin', 'Agent API'],
+        security: [{ bearerAuth: [] }],
+        summary: 'Create a scoped Agent API token (plaintext secret returned once)',
+        responses: { '201': { description: 'Created token and one-time secret' } },
+      },
+    },
+    '/api/admin/tokens/{id}': {
+      delete: {
+        tags: ['Admin', 'Agent API'],
+        security: [{ bearerAuth: [] }],
+        summary: 'Revoke an Agent API token',
+        responses: { '200': { description: 'Token revoked' } },
       },
     },
     '/api/admin/users': {

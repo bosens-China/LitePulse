@@ -1,12 +1,14 @@
 import type { HttpBindings } from '@hono/node-server';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import type { AuthUser } from '../shared/types.ts';
+import type { AgentTokenScope, AuthUser } from '../shared/types.ts';
 
 export type AppEnv = {
   Bindings: Partial<HttpBindings>;
   Variables: {
     authUser: AuthUser;
+    authMethod?: 'jwt' | 'agent_token';
+    authScopes?: AgentTokenScope[];
   };
 };
 

@@ -67,24 +67,71 @@ export function clearRateLimitBuckets(): void {
   store.clear();
 }
 
+/**
+ * Event-count-aware fixed-window rate limiter budget check & consumption.
+ * Consumes `cost` units if within `maxCost`; otherwise rejects without incrementing past cap.
+ */
+export function consumeRateLimitBudget(params: {
+  bucket: string;
+  key: string;
+  cost: number;
+  windowMs: number;
+  maxCost: number;
+  nowMs?: number;
+}): { allowed: boolean; retryAfterSec: number; remaining: number } {
+  const now = params.nowMs ?? Date.now();
+  pruneExpired(now);
+
+  const safeCost = Math.max(1, Math.trunc(params.cost));
+  const fullKey = `${params.bucket}:${params.key}`;
+  const existing = store.get(fullKey);
+
+  if (!existing || existing.resetAt <= now) {
+    if (safeCost > params.maxCost) {
+      return {
+        allowed: false,
+        retryAfterSec: Math.max(1, Math.ceil(params.windowMs / 1000)),
+        remaining: 0,
+      };
+    }
+    store.set(fullKey, { count: safeCost, resetAt: now + params.windowMs });
+    return {
+      allowed: true,
+      retryAfterSec: 0,
+      remaining: Math.max(0, params.maxCost - safeCost),
+    };
+  }
+
+  if (existing.count + safeCost > params.maxCost) {
+    const retryAfterSec = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
+    return {
+      allowed: false,
+      retryAfterSec,
+      remaining: Math.max(0, params.maxCost - existing.count),
+    };
+  }
+
+  existing.count += safeCost;
+  return {
+    allowed: true,
+    retryAfterSec: 0,
+    remaining: Math.max(0, params.maxCost - existing.count),
+  };
+}
+
 export function createRateLimiter(options: RateLimitOptions) {
   return createMiddleware<AppEnv>(async (c, next) => {
-    const now = Date.now();
-    pruneExpired(now);
-
     const ip = getRequestClientIp(c);
-    const key = `${options.bucket}:${ip}`;
-    const existing = store.get(key);
+    const result = consumeRateLimitBudget({
+      bucket: options.bucket,
+      key: ip,
+      cost: 1,
+      windowMs: options.windowMs,
+      maxCost: options.maxRequests,
+    });
 
-    if (!existing || existing.resetAt <= now) {
-      store.set(key, { count: 1, resetAt: now + options.windowMs });
-      await next();
-      return;
-    }
-
-    if (existing.count >= options.maxRequests) {
-      const retryAfterSec = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
-      c.header('Retry-After', String(retryAfterSec));
+    if (!result.allowed) {
+      c.header('Retry-After', String(result.retryAfterSec));
       if (options.withPermissiveCors) {
         c.header('Access-Control-Allow-Origin', '*');
         c.header('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -96,7 +143,6 @@ export function createRateLimiter(options: RateLimitOptions) {
       return c.json({ error: '请求过于频繁，请稍后再试' }, 429);
     }
 
-    existing.count += 1;
     await next();
   });
 }

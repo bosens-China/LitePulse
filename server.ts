@@ -67,7 +67,6 @@ async function startServer() {
       pathname === '/t.js' ||
       pathname === '/t.d.ts' ||
       pathname === '/skill.md' ||
-      pathname === '/agentweave-dist.tar.gz' ||
       pathname === '/api' ||
       pathname.startsWith('/api/')
     ) {

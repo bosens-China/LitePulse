@@ -4,8 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PACKAGE_JSON_PATH = path.join(ROOT_DIR, 'package.json');
-const SKILL_MD_PATH = path.join(ROOT_DIR, 'agentweave', 'skills', 'litepulse', 'SKILL.md');
-const PLUGIN_ARCHIVE_PATH = path.join(ROOT_DIR, 'dist', 'agentweave-dist.tar.gz');
+const SKILL_MD_PATH = path.join(ROOT_DIR, 'skills', 'litepulse', 'SKILL.md');
 
 let cachedVersion: string | null = null;
 
@@ -23,7 +22,7 @@ function readPackageVersion(): string {
   } catch {
     // Fall back to default version when package.json cannot be read
   }
-  return '0.1.0';
+  return '0.2.0';
 }
 
 /**
@@ -38,6 +37,8 @@ export function getTrackerTypeDefs(): string {
   pageview(customPath?: string): void;
   /** Bind an authenticated user ID for the current browser session (pass null/empty to clear). */
   identify(userId: string | null | undefined, traits?: Record<string, unknown>): void;
+  /** Report an Error or error message as a $error event with optional extra properties. */
+  trackError(error: unknown, extraProps?: Record<string, unknown>): void;
 }
 
 declare global {
@@ -53,7 +54,7 @@ export {};
 }
 
 /**
- * Reads agentweave/skills/litepulse/SKILL.md and injects the live instance origin
+ * Reads skills/litepulse/SKILL.md and injects the live instance origin
  * and current LitePulse version. Never includes any project app_key.
  */
 export function renderSkillMarkdown(origin: string): string {
@@ -75,21 +76,4 @@ export function renderSkillMarkdown(origin: string): string {
   }
 
   return `${instanceBanner}\n\n${hydrated}`;
-}
-
-/**
- * Reads the prebuilt AgentWeave release archive (dist/agentweave-dist.tar.gz).
- * Returns null if the archive has not been built yet.
- */
-export function readPluginArchive(): Buffer | null {
-  const archivePath = process.env.LITEPULSE_PLUGIN_ARCHIVE_PATH?.trim() || PLUGIN_ARCHIVE_PATH;
-  try {
-    const stat = fs.statSync(archivePath);
-    if (!stat.isFile()) {
-      return null;
-    }
-    return fs.readFileSync(archivePath);
-  } catch {
-    return null;
-  }
 }

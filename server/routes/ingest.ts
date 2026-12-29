@@ -1,25 +1,41 @@
 import { type Context, Hono } from 'hono';
-import { findProjectByAppKey, getUvSalt, insertEventsBatch } from '../db.ts';
+import {
+  findProjectByAppKey,
+  getUvSalt,
+  insertEventsBatch,
+  touchProjectIngestMeta,
+} from '../db.ts';
 import type { InsertEventRow } from '../db.ts';
-import { createRateLimiter, getRequestClientIp } from '../middleware/rateLimit.ts';
+import { consumeRateLimitBudget, getRequestClientIp } from '../middleware/rateLimit.ts';
 import { readJsonBody, type AppEnv } from '../types.ts';
 import { verifyToken } from '../utils/auth.ts';
 import {
   computeClientId,
+  detectDeviceType,
   extractCountry,
   isBotUserAgent,
+  isOriginAllowed,
   normalizeIngestPayload,
   parseUserAgent,
 } from '../utils/telemetry.ts';
 
 export const ingestRouter = new Hono<AppEnv>();
 
-const ingestRateLimit = createRateLimiter({
-  bucket: 'ingest',
-  windowMs: 60_000,
-  maxRequests: 300,
-  withPermissiveCors: true,
-});
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const DEFAULT_IP_EVENTS_PER_MIN = 500;
+const DEFAULT_PROJECT_EVENTS_PER_MIN = 5000;
+
+function getIpEventsPerMinLimit(): number {
+  const parsed = Number(process.env.LITEPULSE_INGEST_IP_EVENTS_PER_MIN);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.trunc(parsed) : DEFAULT_IP_EVENTS_PER_MIN;
+}
+
+function getProjectEventsPerMinLimit(): number {
+  const parsed = Number(process.env.LITEPULSE_INGEST_PROJECT_EVENTS_PER_MIN);
+  return Number.isFinite(parsed) && parsed > 0
+    ? Math.trunc(parsed)
+    : DEFAULT_PROJECT_EVENTS_PER_MIN;
+}
 
 function applyPermissiveCors(c: Context<AppEnv>): void {
   c.header('Access-Control-Allow-Origin', '*');
@@ -51,11 +67,27 @@ ingestRouter.options('/', (c) => {
   return c.body(null, 204);
 });
 
-ingestRouter.post('/', ingestRateLimit, async (c) => {
+ingestRouter.post('/', async (c) => {
   applyPermissiveCors(c);
 
   const body = await readJsonBody(c);
   const { appKey, items } = normalizeIngestPayload(body);
+
+  // Event-count-aware per-IP rate limiting (before DB lookup for invalid/flood traffic)
+  const ip = getRequestClientIp(c);
+  const eventCost = Math.max(1, items.length);
+  const ipLimit = consumeRateLimitBudget({
+    bucket: 'ingest_ip_events',
+    key: ip,
+    cost: eventCost,
+    windowMs: RATE_LIMIT_WINDOW_MS,
+    maxCost: getIpEventsPerMinLimit(),
+  });
+  if (!ipLimit.allowed) {
+    c.header('Retry-After', String(ipLimit.retryAfterSec));
+    return c.json({ error: '请求过于频繁，已超出每分钟事件限额' }, 429);
+  }
+
   if (!appKey) {
     return c.json({ error: 'Missing required app_key' }, 400);
   }
@@ -73,10 +105,27 @@ ingestRouter.post('/', ingestRateLimit, async (c) => {
     return c.json({ accepted: 0 }, 202);
   }
 
+  // Per-project minute burst cap to protect SQLite write throughput
+  const projectLimit = consumeRateLimitBudget({
+    bucket: 'ingest_project_events',
+    key: String(project.id),
+    cost: items.length,
+    windowMs: RATE_LIMIT_WINDOW_MS,
+    maxCost: getProjectEventsPerMinLimit(),
+  });
+  if (!projectLimit.allowed) {
+    c.header('Retry-After', String(projectLimit.retryAfterSec));
+    return c.json({ error: '该项目事件上报过于频繁，已触发分钟保护上限' }, 429);
+  }
+
   const ua = c.req.header('user-agent') ?? '';
-  const ip = getRequestClientIp(c);
+  const originHeader = c.req.header('origin');
+  const refererHeader = c.req.header('referer');
   const uvSalt = getUvSalt();
-  const bypassBotFilter = isVerifiedSimulationRequest(c, project.user_id);
+  const bypassChecks = isVerifiedSimulationRequest(c, project.user_id);
+
+  const webOriginAllowed =
+    bypassChecks || isOriginAllowed(originHeader, refererHeader, project.allowed_origins);
 
   const geoHeaders: Record<string, string | undefined> = {
     'cf-ipcountry': c.req.header('cf-ipcountry'),
@@ -84,9 +133,15 @@ ingestRouter.post('/', ingestRateLimit, async (c) => {
   };
 
   const rowsToInsert: InsertEventRow[] = [];
+  let maxCreatedAt = 0;
+  let latestSdkVersion: string | null = null;
 
   for (const item of items) {
-    if (!bypassBotFilter && isBotUserAgent(ua, item.platform)) {
+    if (item.platform === 'web' && !webOriginAllowed) {
+      continue;
+    }
+
+    if (!bypassChecks && isBotUserAgent(ua, item.platform)) {
       continue;
     }
 
@@ -102,6 +157,13 @@ ingestRouter.post('/', ingestRateLimit, async (c) => {
 
     const country = extractCountry(item.country, geoHeaders);
 
+    if (item.created_at > maxCreatedAt) {
+      maxCreatedAt = item.created_at;
+    }
+    if (item.sdk_version) {
+      latestSdkVersion = item.sdk_version;
+    }
+
     rowsToInsert.push({
       project_id: project.id,
       event_name: item.event_name,
@@ -114,6 +176,13 @@ ingestRouter.post('/', ingestRateLimit, async (c) => {
       country,
       url: item.url,
       referer: item.referer,
+      utm_source: item.utm_source,
+      utm_medium: item.utm_medium,
+      utm_campaign: item.utm_campaign,
+      arch: item.arch,
+      device_type: item.device_type || detectDeviceType(ua, item.platform),
+      duration_ms: item.duration_ms,
+      session_id: item.session_id,
       props: JSON.stringify(item.props),
       created_at: item.created_at,
     });
@@ -121,6 +190,7 @@ ingestRouter.post('/', ingestRateLimit, async (c) => {
 
   if (rowsToInsert.length > 0) {
     insertEventsBatch(rowsToInsert);
+    touchProjectIngestMeta(project.id, maxCreatedAt || Date.now(), latestSdkVersion);
   }
 
   return c.json({ accepted: rowsToInsert.length }, 202);

@@ -7,7 +7,7 @@ import { authRouter } from './routes/auth.ts';
 import { ingestRouter } from './routes/ingest.ts';
 import { projectsRouter } from './routes/projects.ts';
 import { publicRouter } from './routes/public.ts';
-import { getTrackerTypeDefs, readPluginArchive, renderSkillMarkdown } from './skillAssets.ts';
+import { getTrackerTypeDefs, renderSkillMarkdown } from './skillAssets.ts';
 import { buildTrackerScript } from './trackerScript.ts';
 import type { AppEnv } from './types.ts';
 import { logger } from './utils/logger.ts';
@@ -100,37 +100,16 @@ export function createApp(): Hono<AppEnv> {
     return c.body(renderSkillMarkdown(origin), 200);
   });
 
-  // Prebuilt AgentWeave cross-platform plugin archive
-  app.options('/agentweave-dist.tar.gz', (c) => {
-    c.header('Access-Control-Allow-Origin', '*');
-    c.header('Access-Control-Allow-Methods', 'GET, OPTIONS');
-    return c.body(null, 204);
-  });
-
-  app.get('/agentweave-dist.tar.gz', (c) => {
-    c.header('Access-Control-Allow-Origin', '*');
-    const archive = readPluginArchive();
-    if (!archive) {
-      return c.json(
-        { error: 'AgentWeave plugin archive not built yet. Run `pnpm run build:plugin` first.' },
-        404
-      );
-    }
-    c.header('Content-Type', 'application/gzip');
-    c.header('Content-Disposition', 'attachment; filename="agentweave-dist.tar.gz"');
-    c.header('Cache-Control', 'public, max-age=300');
-    return c.body(new Uint8Array(archive), 200);
-  });
-
   // Public ingestion gateway
   app.route('/api/v1/ingest', ingestRouter);
 
   // Public read-only share routes
   app.route('/api/public', publicRouter);
 
-  // Authenticated management APIs
+  // Authenticated management APIs (v1 alias mounted alongside /api/projects for Agent callers)
   app.route('/api/auth', authRouter);
   app.route('/api/projects', projectsRouter);
+  app.route('/api/v1/projects', projectsRouter);
   app.route('/api/admin', adminRouter);
 
   // Health & OpenAPI documentation
