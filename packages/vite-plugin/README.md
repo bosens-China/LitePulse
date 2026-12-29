@@ -9,7 +9,7 @@ Zero-dependency Vite plugin and Astro integration that injects the LitePulse ana
 - **Build-time bundling (`bundleScript: true`)**: fetches `/t.js` during `vite build` (3s timeout → local cache fallback → remote fallback) and emits it into `dist/` honoring `config.base`
 - **Virtual module auto-import (`inject: 'module'`)**: zero `<head>` `<script>` tag and zero manual `import` in `main.ts` — bundles only enabled features into your JS graph with full Rollup tree shaking and zero React/Vue/Node coupling
 - **Self-hosted local script (`localScript: true`)**: emits `src: '/t.js'` and auto-derives `data-api` from `LITEPULSE_URL` / `url` without duplicating the server domain
-- **PWA-ready**: runs with `transformIndexHtml` `order: 'pre'` before `vite-plugin-pwa` precache manifest hashing
+- **PWA-ready**: injects cleanly without breaking `vite-plugin-pwa` precache manifest hashing (uses `order: 'pre'` for remote/module injection and `order: 'post'` for root-relative bundled/local scripts to avoid Vite non-module warnings)
 
 ## Install
 

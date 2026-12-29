@@ -6,7 +6,7 @@
 [![Docker Hub](https://img.shields.io/badge/Docker-boses%2Flitepulse-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/boses/litepulse)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 
-**LitePulse** 是面向个人开发者与商业化独立产品的轻量级自托管统计与增长分析平台。单个实例即可在一屏总览多个项目，覆盖网站流量、UTM 渠道归因、转化漏斗、留存矩阵、实时在线、页面停留时长以及桌面与 CLI 版本/架构分布，数据全部保存在本地 SQLite 中。
+**LitePulse** 是面向个人开发者与商业化独立产品的轻量级自托管统计与增长分析平台。单个实例即可在一屏总览多个项目，覆盖网站流量、UTM 渠道归因、转化漏斗、留存矩阵、实时在线、页面停留时长以及桌面与 CLI 版本、架构分布，数据全部保存在本地 SQLite 中。
 
 ## 如何接入
 
@@ -14,11 +14,12 @@
 
 | 场景 | 标准接入方式 | 核心能力 |
 | --- | --- | --- |
-| Vite 网页（React / Vue / SPA / PWA） | `@litepulse/vite` | 构建期自动注入 `/t.js`，默认跳过 dev，兼容 PWA 预缓存 |
-| Astro（SSG & SSR） | `@litepulse/vite/astro` | 无需改动 Layout，静态与 SSR 页面自动注入 |
-| Next.js / Nuxt / SvelteKit / 静态站点 | `@litepulse/sdk`（`getScriptConfig`）或 `<script defer src=".../t.js">` | 自动采集 PV、SPA 路由、UTM 归因、停留时长与可选错误事件 |
-| Node CLI / Electron / 服务端 / 浏览器扩展 MV3 | `@litepulse/sdk` | 非阻塞退出（短超时 + `unref`）、自动跳过 CI/DNT、批量上报、可信商业事件 |
-| Python / Go / Rust 等其他语言 | `POST /api/v1/ingest` | 直接上报单条或批量 JSON 事件 |
+| Vite 网页（React、Vue、SPA、PWA） | `@litepulse/vite` | 构建期自动注入 `/t.js` 或虚拟模块摇树导入，默认跳过 dev，兼容 PWA 预缓存 |
+| Astro（SSG 与 SSR） | `@litepulse/vite/astro` | 无需改动 Layout，静态与 SSR 页面自动注入 |
+| Next.js、Nuxt、SvelteKit 与静态站点 | `@litepulse/sdk/ssr` 或 `<script defer src=".../t.js">` | 自动采集 PV、SPA 路由、UTM 归因、停留时长与可选错误事件 |
+| 浏览器直连摇树导入 | `@litepulse/sdk/browser` | 纯浏览器 `createBrowserTracker`，零 Node 与 SSR 代码 |
+| Node CLI、Electron、服务端与浏览器扩展 MV3 | `@litepulse/sdk/node` | 非阻塞退出（短超时与 `unref`）、自动跳过 CI 与 DNT、批量上报、可信商业事件 |
+| Python、Go、Rust 等其他语言 | `POST /api/v1/ingest` | 直接上报单条或批量 JSON 事件 |
 
 ## 快速上手
 
@@ -40,7 +41,7 @@ docker run -d --name litepulse \
 
 ### 2. 接入你的项目
 
-**Vite 项目：**
+#### Vite 项目
 
 ```bash
 pnpm add -D @litepulse/vite
@@ -56,25 +57,25 @@ export default defineConfig({
 });
 ```
 
-**Node CLI / 服务端 / Electron / MV3 Service Worker：**
+#### Node CLI、服务端、Electron 与 MV3 Service Worker
 
 ```bash
 pnpm add @litepulse/sdk
 ```
 
 ```ts
-import { reportPulse } from '@litepulse/sdk';
+import { reportPulse } from '@litepulse/sdk/node';
 
 await reportPulse('cli.run', { appVersion: '1.0.0', props: { command: 'build' } });
 ```
 
-**通用 HTML：**
+#### 通用 HTML
 
 ```html
 <script defer src="https://stats.example.com/t.js" data-key="YOUR_APP_KEY"></script>
 ```
 
-严格 CSP 场景可使用 `pnpm exec litepulse-sdk pull-script --url https://stats.example.com --out public/t.js` 将脚本拉取至同源目录托管，或开启 `litepulse({ bundleScript: true })` / `litepulse({ inject: 'module' })`。
+严格 CSP 场景可使用 `pnpm exec litepulse-sdk pull-script --url https://stats.example.com --out public/t.js` 将脚本拉取至同源目录托管，或开启 `litepulse({ bundleScript: true })`、`litepulse({ inject: 'module' })`。
 
 ## 使用 AI 助手批量接入与分析
 
@@ -92,7 +93,6 @@ npx skills add bosens-China/LitePulse
 - 支持按事件条数限流、过期明细自动清理（可配置保留天数）以及项目暂停 `410 Gone` 熔断。
 - 公开分享看板为只读视图，展示时自动对 `user_id` 脱敏。
 
-## 文档与协议
+## 协议
 
-- [接口文档](http://127.0.0.1:3000/api/docs) 与 [TypeScript 类型声明](http://127.0.0.1:3000/t.d.ts)（需先启动实例）
-- 开源协议：[MIT](https://opensource.org/licenses/MIT)
+[MIT](https://opensource.org/licenses/MIT)
