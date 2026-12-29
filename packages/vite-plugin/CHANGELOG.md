@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/bosens-China/LitePulse/compare/vite-v0.2.0...vite-v0.2.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **vite:** 本地与打包脚本改在 post 阶段注入以消除 Vite 非模块构建警告 ([c49e19d](https://github.com/bosens-China/LitePulse/commit/c49e19dec08a4cb8cb884534eb7db7091d296b65))
+
 ## [0.2.0](https://github.com/bosens-China/LitePulse/compare/vite-v0.1.0...vite-v0.2.0) (2026-12-29)
 
 
