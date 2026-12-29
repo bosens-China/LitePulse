@@ -7,7 +7,7 @@
   "sideEffects": false,
   "repository": {
     "type": "git",
-    "url": "https://github.com/bosens-China/LitePulse.git",
+    "url": "git+https://github.com/bosens-China/LitePulse.git",
     "directory": "packages/sdk"
   },
   "keywords": [
@@ -43,12 +43,16 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "litepulse-sdk": "./dist/cli.js"
+    "litepulse-sdk": "dist/cli.js"
   },
   "files": [
     "dist",
     "README.md"
   ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "engines": {
     "node": ">=18.0.0"
   },

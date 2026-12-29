@@ -67,13 +67,13 @@ jobs:
           pnpm --filter @litepulse/vite build
           pnpm --filter @litepulse/vite test
 
-      # Topological publish order: core SDK first, then Vite plugin
+      # Topological publish order: core SDK first, then Vite plugin (native npm CLI for OIDC exchange)
       - name: Publish @litepulse/sdk
         if: steps.release.outputs['packages/sdk--release_created'] == 'true'
         working-directory: packages/sdk
-        run: pnpm publish --access public --no-git-checks --provenance
+        run: npm publish --access public
 
       - name: Publish @litepulse/vite
         if: steps.release.outputs['packages/vite-plugin--release_created'] == 'true'
         working-directory: packages/vite-plugin
-        run: pnpm publish --access public --no-git-checks --provenance
+        run: npm publish --access public
