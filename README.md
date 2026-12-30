@@ -79,13 +79,17 @@ await reportPulse('cli.run', { appVersion: '1.0.0', props: { command: 'build' } 
 
 ## 使用 AI 助手批量接入与分析
 
-每个实例均提供与当前版本匹配的 Skill。在系统设置中签发 **Agent API Token** 后，AI 助手即可跨多仓库幂等建项（`POST /api/v1/projects/ensure`）、完成接入与入库校验（`GET /api/v1/projects/:id/verify`），并直接调用只读聚合接口（`POST /api/v1/projects/:id/query`）回答业务指标问题。
+每个实例均内置跨平台 [AgentWeave](https://github.com/bosens-China/AgentWeave) 插件包（覆盖 Codex、Claude Code、Cursor、Antigravity、Pi）与实时同步版本的 `/skill.md`。在系统设置中签发 **Agent API Token** 后，AI 助手即可跨多仓库幂等建项（`POST /api/v1/projects/ensure`）、完成接入与入库校验（`GET /api/v1/projects/:id/verify`），并直接调用只读聚合接口（`POST /api/v1/projects/:id/query`）回答业务指标问题。
 
 ```bash
-npx skills add bosens-China/LitePulse
+# 方式一：从你的 LitePulse 实例直接安装跨平台插件包
+npx @agentweave/install https://stats.example.com/agentweave-dist.tar.gz --all -y
+
+# 方式二：通过 AgentWeave 中央仓库导入并分发
+agentweave github add bosens-China/LitePulse
 ```
 
-也可通过 `agentweave github add bosens-China/LitePulse` 安装，或直接让助手读取实例上的 `/skill.md`。
+也可直接运行 `npx skills add bosens-China/LitePulse`，或让助手读取实例上的 `/skill.md`。
 
 ## 数据与隐私
 

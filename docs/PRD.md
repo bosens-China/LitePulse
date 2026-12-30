@@ -15,7 +15,7 @@ LitePulse 是面向独立开发者与个人站长的 **AI-Agent-First** 轻量�
 - **pnpm Workspace Monorepo 与自动化发版**：
   - 主应用（单端口 `3000`，Node.js + TypeScript + Hono + SQLite `WAL` + React 19 + Tailwind CSS v4 + shadcn/ui + Recharts + TanStack Router / Query）与 `packages/sdk`、`packages/vite-plugin` 同仓管理。
   - 配置 `release-please` 与 `.github/workflows/release.yml`（npm OIDC Trusted Publishing，拓扑顺序 `@litepulse/sdk` → `@litepulse/vite`，动态读取自身 `package.json` 版本号）。
-- **单一数据源的 Agent Skill 分发**：AI 接入与多仓分析规范统一维护在标准目录 `skills/litepulse/SKILL.md`（开源用户通过 `npx skills add bosens-China/LitePulse` 或 `agentweave github add bosens-China/LitePulse` 安装），同时服务端直接托管动态注入实例域名与版本号的 `GET /skill.md` 及 TypeScript 类型声明 `GET /t.d.ts` 供内网与离线环境读取。
+- **单一数据源的 AgentWeave 跨平台插件分发**：AI 接入与多仓分析规范统一维护在标准插件目录 `agentweave/`（`agentweave/plugin.json` + `agentweave/skills/litepulse/SKILL.md` + `agentweave.config.ts`），构建期由 `@agentweave/core` 编译打包为覆盖 Codex、Claude Code、Cursor、Antigravity、Pi 的 `dist/agentweave-dist.tar.gz`；服务端直接托管 `GET /agentweave-dist.tar.gz`、动态注入实例域名与版本号的 `GET /skill.md` 及 TypeScript 类型声明 `GET /t.d.ts`，同时支持 `npx @agentweave/install`、`agentweave github add bosens-China/LitePulse` 与 `npx skills add bosens-China/LitePulse` 安装。
 
 ## 3. 数据库表结构（SQLite）
 
