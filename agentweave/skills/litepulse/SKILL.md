@@ -24,6 +24,23 @@ Requires two environment variables in your operator/agent shell (target origin d
 - `LITEPULSE_URL` — your LitePulse server origin (no trailing slash, e.g. `<ORIGIN>`).
 - `LITEPULSE_TOKEN` — an Agent Token (`lp_pat_...`, scopes: `projects:read`, `projects:write`, `stats:read`). Never commit into target repos.
 
+### Step 0: Preflight Check & Onboarding (Run First)
+
+Before calling any management or query API, silently check whether both env vars are available (never echo or log the token value):
+
+```sh
+[ -n "$LITEPULSE_URL" ] && echo "LITEPULSE_URL=set ($LITEPULSE_URL)" || echo "LITEPULSE_URL=missing"
+[ -n "$LITEPULSE_TOKEN" ] && echo "LITEPULSE_TOKEN=set" || echo "LITEPULSE_TOKEN=missing"
+```
+
+- **If `LITEPULSE_URL` or `LITEPULSE_TOKEN` is missing**, pause and ask the user in one concise prompt:
+  1. **LitePulse domain / URL** (`LITEPULSE_URL`, e.g. `https://stats.example.com`, no trailing slash). If this guide was fetched from `/skill.md`, reuse the instance URL from the banner above and just confirm it.
+  2. **Agent API Token** (`LITEPULSE_TOKEN`, starts with `lp_pat_`): instruct the user to open their LitePulse console → **System Settings → Agent API Token** and generate one (enable `projects:read`, `projects:write`, `stats:read` for repo integration/management, or `stats:read` alone for read-only analytics).
+  3. **Single-repo fallback**: if the user only needs to integrate one repo and already has its project `app_key` (`lp_...`), skip Section 1 and jump straight to Section 2.
+- **Persist safely & verify**:
+  - Recommend saving both exports globally in `~/.zshrc` or `~/.bashrc` (`export LITEPULSE_URL="..."` and `export LITEPULSE_TOKEN="lp_pat_..."`) instead of any repository file. Never write `LITEPULSE_TOKEN` to tracked files or `.env` inside business repos.
+  - Once set, verify connectivity with Step 1 (`GET $LITEPULSE_URL/api/v1/projects/overview`). On `401`/`403`, tell the user the token is invalid, revoked, or missing the required scope rather than retrying blindly.
+
 All project management endpoints below use the canonical `/api/v1/projects/...` prefix.
 
 ### Step 1: Discover & Audit Portfolio (`GET /api/v1/projects/overview`)
