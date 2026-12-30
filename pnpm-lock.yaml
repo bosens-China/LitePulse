@@ -87,6 +87,12 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@agentweave/core':
+        specifier: ^1.0.1
+        version: 1.0.1
+      '@agentweave/install':
+        specifier: ^1.0.1
+        version: 1.0.1
       '@biomejs/biome':
         specifier: ^2.6.11
         version: 2.6.11
@@ -127,6 +133,16 @@ importers:
         version: 8.4.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
 
 packages:
+
+  '@agentweave/core@1.0.1':
+    resolution: {integrity: sha512-zMoUObCXlO2jy7ntZjTErZFh66mucCcxg1QLNAtVC3XEKylb6ykbdESBWtqANTyAcv3/8biN3j8D1evCb47q+g==}
+    engines: {node: '>=22.13.0'}
+    hasBin: true
+
+  '@agentweave/install@1.0.1':
+    resolution: {integrity: sha512-N39qYWtUkCvdELevVFmCnJHOICjT3e0vcl1ol9yJ9h5CnJAGM/KNH1oLXEd9gB82JRVIae2Uq1uCf0pgsnKYrg==}
+    engines: {node: '>=22.13.0'}
+    hasBin: true
 
   '@babel/code-frame@7.29.17':
     resolution: {integrity: sha512-IdlVpcDeoDATtN2cfmnVk0A4XJKhu7SlpGuSaiOFdko09YC1MD07WokWUSEdw5R2o4o8VObX2LzViQW6VXnzkA==}
@@ -2310,6 +2326,14 @@ packages:
 
 snapshots:
 
+  '@agentweave/core@1.0.1':
+    dependencies:
+      jiti: 2.7.0
+      semver: 7.8.6
+      yaml: 2.9.1
+
+  '@agentweave/install@1.0.1': {}
+
   '@babel/code-frame@7.29.17':
     dependencies:
       '@babel/helper-validator-identifier': 7.29.17
@@ -4151,8 +4175,7 @@ snapshots:
 
   yallist@3.1.1: {}
 
-  yaml@2.9.1:
-    optional: true
+  yaml@2.9.1: {}
 
   yocto-spinner@1.2.2:
     dependencies:

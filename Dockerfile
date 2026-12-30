@@ -20,7 +20,7 @@ ENV LITEPULSE_DB_PATH=/app/data/litepulse.db
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/skills/litepulse/SKILL.md ./skills/litepulse/SKILL.md
+COPY --from=builder /app/agentweave/skills/litepulse/SKILL.md ./agentweave/skills/litepulse/SKILL.md
 COPY --from=builder /app/server ./server
 COPY --from=builder /app/shared ./shared
 COPY --from=builder /app/server.ts ./server.ts

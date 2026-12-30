@@ -1,0 +1,13 @@
+{
+  "name": "litepulse",
+  "version": "0.2.0",
+  "protocolVersion": 2,
+  "agentweave": ">=1.0.0",
+  "description": "AI-Agent-First analytics integration and multi-repo management plugin for LitePulse (@litepulse/vite, @litepulse/sdk, /t.js, and Agent Token APIs).",
+  "author": {
+    "name": "LitePulse"
+  },
+  "homepage": "https://github.com/bosens-China/LitePulse",
+  "license": "MIT",
+  "keywords": ["litepulse", "analytics", "telemetry", "tracking", "agent"]
+}

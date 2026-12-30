@@ -43,7 +43,7 @@ export function AgentSkillGuide({ snippets }: AgentSkillGuideProps) {
               Step 1
             </span>
             <h4 className="text-xs font-semibold text-foreground">
-              首次安装一次 LitePulse V2 Skill
+              首次安装一次 LitePulse AgentWeave 插件
             </h4>
           </div>
           <Button
@@ -66,9 +66,10 @@ export function AgentSkillGuide({ snippets }: AgentSkillGuideProps) {
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          支持 Codex、Claude Code、Cursor、Antigravity 等主流 AI 编程工具（亦可使用{' '}
-          <code className="font-mono">agentweave github add bosens-China/LitePulse</code> 或直接让
-          AI 读取下方 <code className="font-mono">/skill.md</code>）；内置{' '}
+          支持 Codex、Claude Code、Cursor、Antigravity 与 Pi（已启用 AgentWeave 中央仓库可用{' '}
+          <code className="font-mono">agentweave github add bosens-China/LitePulse</code>，亦支持{' '}
+          <code className="font-mono">npx skills add bosens-China/LitePulse</code> 或直接读取{' '}
+          <code className="font-mono">/skill.md</code>）；内置{' '}
           <code className="font-mono">@litepulse/vite</code>（含{' '}
           <code className="font-mono">@litepulse/vite/astro</code> 与{' '}
           <code className="font-mono">bundleScript</code>）、
@@ -150,6 +151,14 @@ export function AgentSkillGuide({ snippets }: AgentSkillGuideProps) {
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3.5 py-2.5 text-xs">
         <span className="text-muted-foreground">快捷静态资源：</span>
         <div className="flex flex-wrap items-center gap-1.5">
+          <a
+            href={snippets.pluginArchiveUrl}
+            download="agentweave-dist.tar.gz"
+            className={cn(buttonVariants({ variant: 'outline', size: 'xs' }), 'font-mono')}
+          >
+            <Download className="size-3" />
+            <span>agentweave-dist.tar.gz</span>
+          </a>
           <a
             href={snippets.skillDocUrl}
             target="_blank"

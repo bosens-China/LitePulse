@@ -9,6 +9,7 @@
       "packages/**/*.ts",
       "!packages/**/dist",
       "server.ts",
+      "agentweave.config.ts",
       "vite.config.ts",
       "vitest.config.ts"
     ]

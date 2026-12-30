@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PACKAGE_JSON_PATH = path.join(ROOT_DIR, 'package.json');
-const SKILL_MD_PATH = path.join(ROOT_DIR, 'skills', 'litepulse', 'SKILL.md');
+const SKILL_MD_PATH = path.join(ROOT_DIR, 'agentweave', 'skills', 'litepulse', 'SKILL.md');
+const PLUGIN_ARCHIVE_PATH = path.join(ROOT_DIR, 'dist', 'agentweave-dist.tar.gz');
 
 let cachedVersion: string | null = null;
 
@@ -54,7 +55,7 @@ export {};
 }
 
 /**
- * Reads skills/litepulse/SKILL.md and injects the live instance origin
+ * Reads agentweave/skills/litepulse/SKILL.md and injects the live instance origin
  * and current LitePulse version. Never includes any project app_key.
  */
 export function renderSkillMarkdown(origin: string): string {
@@ -76,4 +77,21 @@ export function renderSkillMarkdown(origin: string): string {
   }
 
   return `${instanceBanner}\n\n${hydrated}`;
+}
+
+/**
+ * Reads the prebuilt AgentWeave release archive (dist/agentweave-dist.tar.gz).
+ * Returns null if the archive has not been built yet.
+ */
+export function readPluginArchive(): Buffer | null {
+  const archivePath = process.env.LITEPULSE_PLUGIN_ARCHIVE_PATH?.trim() || PLUGIN_ARCHIVE_PATH;
+  try {
+    const stat = fs.statSync(archivePath);
+    if (!stat.isFile()) {
+      return null;
+    }
+    return fs.readFileSync(archivePath);
+  } catch {
+    return null;
+  }
 }

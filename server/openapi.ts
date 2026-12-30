@@ -46,6 +46,17 @@ export const openApiSpec = {
         responses: { '200': { description: 'Markdown skill documentation' } },
       },
     },
+    '/agentweave-dist.tar.gz': {
+      get: {
+        tags: ['Agent Integration'],
+        summary:
+          'Prebuilt AgentWeave cross-platform plugin archive for Codex, Claude Code, Cursor, Antigravity, and Pi',
+        responses: {
+          '200': { description: 'Gzipped tar archive (agentweave-dist.tar.gz)' },
+          '404': { description: 'Plugin archive not built yet' },
+        },
+      },
+    },
     '/api/v1/ingest': {
       post: {
         tags: ['Ingestion'],

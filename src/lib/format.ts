@@ -368,6 +368,7 @@ export interface AgentIntegrationSnippets {
   projectPrompt: string;
   multiRepoPrompt: string;
   skillDocUrl: string;
+  pluginArchiveUrl: string;
   typesUrl: string;
 }
 
@@ -377,8 +378,9 @@ export function buildAgentIntegrationSnippets(
 ): AgentIntegrationSnippets {
   const cleanOrigin = origin.replace(/\/+$/, '');
   const skillDocUrl = `${cleanOrigin}/skill.md`;
+  const pluginArchiveUrl = `${cleanOrigin}/agentweave-dist.tar.gz`;
   const typesUrl = `${cleanOrigin}/t.d.ts`;
-  const installCommand = 'npx skills add bosens-China/LitePulse';
+  const installCommand = `npx @agentweave/install ${pluginArchiveUrl} --all -y`;
   const typeLabel = projectTypeLabel(project.type);
   const typeDesc = projectTypeDescription(project.type);
 
@@ -403,7 +405,14 @@ export function buildAgentIntegrationSnippets(
     '- 安全护栏：严禁将 LITEPULSE_TOKEN 写入任何业务代码仓库或前端产物',
   ].join('\n');
 
-  return { installCommand, projectPrompt, multiRepoPrompt, skillDocUrl, typesUrl };
+  return {
+    installCommand,
+    projectPrompt,
+    multiRepoPrompt,
+    skillDocUrl,
+    pluginArchiveUrl,
+    typesUrl,
+  };
 }
 
 export type SimulationScenario = 'blog' | 'saas' | 'desktop';

@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "tsx server.ts --prod",
-    "build": "vite build && pnpm run build:packages",
+    "build": "vite build && pnpm run build:packages && pnpm run build:plugin",
     "build:packages": "pnpm --filter @litepulse/sdk build && pnpm --filter @litepulse/vite build",
+    "build:plugin": "agentweave-core build . --out dist/agentweave --pack --pack-out dist/agentweave-dist.tar.gz",
     "preview": "vite preview",
     "test": "vitest run && pnpm run test:packages",
     "test:packages": "pnpm --filter @litepulse/sdk test && pnpm --filter @litepulse/vite test",
@@ -53,6 +54,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@agentweave/core": "^1.0.1",
+    "@agentweave/install": "^1.0.1",
     "@biomejs/biome": "^2.6.11",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",

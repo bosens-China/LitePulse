@@ -45,11 +45,14 @@ jobs:
       - name: Unit tests (app & packages)
         run: pnpm test
 
-      - name: Build app & SDK/Vite packages
+      - name: Build app, packages & AgentWeave plugin
         run: pnpm build
 
       - name: Verify @litepulse/sdk CLI binary
         run: node packages/sdk/dist/cli.js --version --format json
+
+      - name: Verify AgentWeave archive
+        run: HOME=/tmp/aw-ci ./node_modules/.bin/agentweave-install ./dist/agentweave-dist.tar.gz --target codex,claude,cursor,antigravity,pi --dry-run --json
 
   docker:
     name: Docker Build & Push (linux/amd64)
@@ -104,3 +107,20 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  release-plugin:
+    name: Upload AgentWeave Release Bundle
+    needs: check
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build and upload AgentWeave archive
+        uses: bosens-China/AgentWeave/actions/release@v1
+        with:
+          core-version: '1'
+          create-release: 'true'
